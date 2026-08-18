@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="make_tutorial_html.py">
+<title>DeepSeek Harness 源码学习教程</title>
+<style>
+:root {
+  --accent: #4d6bfe;
+  --accent-soft: rgba(77, 107, 254, 0.12);
+  --bg: #ffffff;
+  --bg-side: #f7f8fb;
+  --bg-code: #0f172a;
+  --bg-code-inline: rgba(77, 107, 254, 0.10);
+  --bg-blockquote: #f3f5ff;
+  --bg-thead: #f1f3f9;
+  --text: #1f2430;
+  --text-soft: #5b6472;
+  --text-code: #e2e8f0;
+  --border: #e4e7ef;
+  --border-strong: #d3d8e3;
+  --shadow: 0 10px 30px rgba(20, 30, 60, 0.08);
+  --tok-str: #7ee2a0;
+  --tok-comment: #94a3b8;
+  --tok-num: #fbbf6c;
+  --tok-kw: #93a7ff;
+  --tok-type: #67e8f9;
+  --topbar-h: 56px;
+  --sidebar-w: 300px;
+}
+[data-theme="dark"] {
+  --accent: #7d93ff;
+  --accent-soft: rgba(125, 147, 255, 0.16);
+  --bg: #0e1320;
+  --bg-side: #0a0e19;
+  --bg-code: #070b14;
+  --bg-code-inline: rgba(125, 147, 255, 0.15);
+  --bg-blockquote: #141a2e;
+  --bg-thead: #151c30;
+  --text: #e6e9f2;
+  --text-soft: #9aa4b8;
+  --text-code: #dbe2f0;
+  --border: #232c44;
+  --border-strong: #2f3a57;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.75;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  transition: background 0.25s, color 0.25s;
+}
+code, pre, .tok-* {
+  font-family: "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+}
+
+/* 顶部工具条 */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--topbar-h);
+  display: flex; align-items: center; gap: 12px; padding: 0 20px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+  z-index: 40;
+}
+#topbar .brand { font-weight: 700; font-size: 15px; color: var(--accent); white-space: nowrap; }
+#topbar .brand small { color: var(--text-soft); font-weight: 400; margin-left: 8px; }
+#menu-btn {
+  display: none; background: none; border: 1px solid var(--border-strong);
+  color: var(--text); border-radius: 8px; width: 38px; height: 34px;
+  font-size: 18px; cursor: pointer; line-height: 1;
+}
+#theme-btn {
+  margin-left: auto; background: none; border: 1px solid var(--border-strong);
+  color: var(--text); border-radius: 8px; width: 38px; height: 34px;
+  cursor: pointer; font-size: 16px; display: flex; align-items: center;
+  justify-content: center; transition: background 0.2s;
+}
+#theme-btn:hover { background: var(--accent-soft); }
+#progress {
+  position: fixed; top: 0; left: 0; height: 3px; width: 0;
+  background: linear-gradient(90deg, #4d6bfe, #9333ea);
+  z-index: 50; transition: width 0.1s linear;
+}
+
+/* 侧边栏 */
+#sidebar {
+  position: fixed; top: var(--topbar-h); bottom: 0; left: 0;
+  width: var(--sidebar-w); overflow-y: auto;
+  background: var(--bg-side); border-right: 1px solid var(--border);
+  padding: 20px 14px 40px; z-index: 30;
+}
+#sidebar .side-title { font-size: 12px; letter-spacing: .08em; color: var(--text-soft); text-transform: uppercase; margin: 0 8px 10px; }
+#toc ul { list-style: none; margin: 0; padding: 0; }
+#toc li a {
+  display: block; padding: 5px 10px; border-radius: 8px;
+  color: var(--text-soft); text-decoration: none; font-size: 13.5px;
+  border-left: 3px solid transparent; transition: all 0.15s;
+}
+#toc li a:hover { color: var(--text); background: var(--accent-soft); }
+#toc li.toc-h2 { margin-top: 4px; }
+#toc li.toc-h2 a { font-weight: 600; color: var(--text); font-size: 14px; }
+#toc li.toc-h3 a { padding-left: 22px; }
+#toc li.active a {
+  color: var(--accent); background: var(--accent-soft);
+  border-left-color: var(--accent); font-weight: 600;
+}
+
+/* 主内容 */
+#content {
+  margin-left: var(--sidebar-w);
+  padding: calc(var(--topbar-h) + 8px) 40px 80px;
+  max-width: 980px;
+}
+article h1 {
+  font-size: 34px; line-height: 1.3; margin: 28px 0 10px;
+  letter-spacing: -0.01em;
+  background: linear-gradient(120deg, var(--accent), #9333ea);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+article h2 {
+  font-size: 25px; margin: 52px 0 14px; padding-bottom: 8px;
+  border-bottom: 2px solid var(--border); scroll-margin-top: 70px;
+}
+article h3 {
+  font-size: 19px; margin: 30px 0 10px; scroll-margin-top: 70px;
+  color: color-mix(in srgb, var(--text) 90%, var(--accent));
+}
+article h4 { font-size: 16px; margin: 22px 0 8px; scroll-margin-top: 70px; }
+.anchor { opacity: 0; margin-right: 6px; color: var(--accent); text-decoration: none; transition: opacity .15s; }
+h2:hover .anchor, h3:hover .anchor { opacity: .7; }
+article p { margin: 12px 0; }
+article a { color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent; }
+article a:hover { border-bottom-color: var(--accent); }
+article a.ext::after { content: " ↗"; font-size: 0.8em; }
+
+article ul, article ol { margin: 10px 0; padding-left: 26px; }
+article li { margin: 5px 0; }
+
+code {
+  background: var(--bg-code-inline); color: var(--text);
+  padding: 2px 6px; border-radius: 6px; font-size: 0.9em;
+}
+pre { margin: 0; }
+.codeblock {
+  position: relative; margin: 18px 0; border-radius: 12px; overflow: hidden;
+  background: var(--bg-code); box-shadow: var(--shadow);
+}
+.codeblock pre {
+  padding: 18px 18px 18px 20px; overflow-x: auto; line-height: 1.6;
+}
+.codeblock code {
+  background: none; color: var(--text-code); padding: 0; font-size: 13.5px;
+}
+.code-lang {
+  position: absolute; top: 8px; right: 58px; font-size: 11px; color: #64748b;
+  font-family: Consolas, monospace; letter-spacing: .05em; text-transform: uppercase;
+}
+.copy {
+  position: absolute; top: 6px; right: 8px; background: rgba(255,255,255,0.08);
+  color: #cbd5e1; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px;
+  padding: 3px 10px; font-size: 12px; cursor: pointer; opacity: 0; transition: opacity .2s;
+}
+.codeblock:hover .copy { opacity: 1; }
+.copy:hover { background: rgba(255,255,255,0.18); }
+.tok-str { color: var(--tok-str); }
+.tok-comment { color: var(--tok-comment); font-style: italic; }
+.tok-num { color: var(--tok-num); }
+.tok-kw { color: var(--tok-kw); font-weight: 600; }
+.tok-type { color: var(--tok-type); }
+
+table { border-collapse: collapse; margin: 18px 0; width: 100%; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 9px 13px; text-align: left; vertical-align: top; }
+thead th { background: var(--bg-thead); font-weight: 600; }
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg) 96%, var(--accent) 4%); }
+tbody tr:hover { background: var(--accent-soft); }
+blockquote {
+  margin: 18px 0; padding: 12px 18px; border-left: 4px solid var(--accent);
+  background: var(--bg-blockquote); border-radius: 0 10px 10px 0; color: var(--text-soft);
+}
+blockquote p { margin: 4px 0; }
+hr { border: none; border-top: 1px dashed var(--border-strong); margin: 40px 0; }
+
+article footer {
+  margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--border);
+  color: var(--text-soft); font-size: 13px;
+}
+
+/* 移动端 */
+#overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 25;
+}
+@media (max-width: 900px) {
+  #sidebar {
+    transform: translateX(-105%); transition: transform .25s ease;
+    box-shadow: var(--shadow); z-index: 35; top: var(--topbar-h); width: 290px;
+  }
+  #sidebar.open { transform: none; }
+  #overlay.show { display: block; }
+  #content { margin-left: 0; padding: calc(var(--topbar-h) + 12px) 18px 60px; }
+  #menu-btn { display: flex; align-items: center; justify-content: center; }
+  .code-lang { display: none; }
+}
+@media print {
+  #sidebar, #topbar, #progress, #overlay { display: none !important; }
+  #content { margin-left: 0; }
+  .copy { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<header id="topbar">
+  <button id="menu-btn" aria-label="打开目录">&#9776;</button>
+  <span class="brand">DeepSeek Harness <small>源码学习教程</small></span>
+  <button id="theme-btn" title="切换明暗主题" aria-label="切换明暗主题"><span class="icon"></span></button>
+</header>
+<aside id="sidebar">
+  <p class="side-title">目录</p>
+  <nav id="toc"><ul><li class="toc-h2"><a href="#目录">目录</a></li><li class="toc-h2"><a href="#0-这份教程怎么用">0. 这份教程怎么用</a></li><li class="toc-h2"><a href="#1-这是什么项目概览与设计哲学">1. 这是什么：项目概览与设计哲学</a></li><li class="toc-h3"><a href="#11-一句话定位">1.1 一句话定位</a></li><li class="toc-h3"><a href="#12-三条设计哲学先记住后面到处验证">1.2 三条设计哲学（先记住，后面到处验证）</a></li><li class="toc-h3"><a href="#13-一个运行中的-dsh-是什么">1.3 一个运行中的 <code>dsh</code> 是什么</a></li><li class="toc-h3"><a href="#14-这个仓库适合读什么不适合读什么">1.4 这个仓库适合读什么、不适合读什么</a></li><li class="toc-h2"><a href="#2-准备环境与首次运行">2. 准备：环境与首次运行</a></li><li class="toc-h3"><a href="#21-环境要求">2.1 环境要求</a></li><li class="toc-h3"><a href="#22-从源码构建">2.2 从源码构建</a></li><li class="toc-h3"><a href="#23-三种运行方式先记住后面会深入">2.3 三种运行方式（先记住，后面会深入）</a></li><li class="toc-h2"><a href="#3-仓库地图从哪里读起">3. 仓库地图：从哪里读起</a></li><li class="toc-h3"><a href="#31-顶层结构">3.1 顶层结构</a></li><li class="toc-h3"><a href="#32-packages-里先读哪几个">3.2 packages/ 里先读哪几个</a></li><li class="toc-h3"><a href="#33-一个典型包的内部结构">3.3 一个典型包的内部结构</a></li><li class="toc-h2"><a href="#4-先修课cordis-五思想">4. 先修课：Cordis 五思想</a></li><li class="toc-h3"><a href="#41-思想一插件是一个实现-service-的对象">4.1 思想一：插件是一个实现 Service 的对象</a></li><li class="toc-h3"><a href="#42-思想二context-是服务的仓库">4.2 思想二：Context 是服务的仓库</a></li><li class="toc-h3"><a href="#43-思想三用-inject-声明依赖">4.3 思想三：用 <code>inject</code> 声明依赖</a></li><li class="toc-h3"><a href="#44-思想四类型化事件四种种分发模式">4.4 思想四：类型化事件（四种种分发模式）</a></li><li class="toc-h3"><a href="#45-思想五注册是可逆副作用">4.5 思想五：注册是可逆副作用</a></li><li class="toc-h2"><a href="#5-配置与组合cordisyml--profile--bundle--patch">5. 配置与组合：cordis.yml / profile / bundle / patch</a></li><li class="toc-h3"><a href="#51-最小可见配置examplesheadless-agentcordisyml">5.1 最小可见配置：examples/headless-agent/cordis.yml</a></li><li class="toc-h3"><a href="#52-profile命名的组合方案">5.2 Profile：命名的组合方案</a></li><li class="toc-h3"><a href="#53-bundle可分发可叠加的配置代码包">5.3 Bundle：可分发/可叠加的配置+代码包</a></li><li class="toc-h3"><a href="#54-分层顺序这是配置系统的核心">5.4 分层顺序（这是配置系统的核心）</a></li><li class="toc-h3"><a href="#55-观察你自己的配置树">5.5 观察你自己的配置树</a></li><li class="toc-h3"><a href="#56-从配置到树boot-挂载">5.6 从配置到树：boot 挂载</a></li><li class="toc-h2"><a href="#6-一次-agent-运行的完整旅程">6. 一次 agent 运行的完整旅程</a></li><li class="toc-h3"><a href="#61-概念精确定义来自-docsglossarymd">6.1 概念精确定义（来自 docs/glossary.md）</a></li><li class="toc-h3"><a href="#62-事件时间线先看这张图再看代码">6.2 事件时间线（先看这张图，再看代码）</a></li><li class="toc-h3"><a href="#63-主循环代码骨架reactloopagent">6.3 主循环代码骨架：ReactLoopAgent</a></li><li class="toc-h3"><a href="#64-工具执行的调度">6.4 工具执行的调度</a></li><li class="toc-h3"><a href="#65-buildrequest请求如何被装配">6.5 buildRequest：请求如何被装配</a></li><li class="toc-h3"><a href="#66-生命周期谁创建-agent">6.6 生命周期：谁创建 Agent</a></li><li class="toc-h2"><a href="#7-核心子系统一会话日志-session一切的事实来源">7. 核心子系统一：会话日志 Session（一切的事实来源）</a></li><li class="toc-h3"><a href="#71-数据模型sessioneventmap-与声明合并">7.1 数据模型：SessionEventMap 与声明合并</a></li><li class="toc-h3"><a href="#72-sessionappend-路径">7.2 Session：append 路径</a></li><li class="toc-h3"><a href="#73-从日志投影模型历史derivemessages--surfacemanager">7.3 从日志投影模型历史：deriveMessages + SurfaceManager</a></li><li class="toc-h3"><a href="#74-运行时不变量把关系合法变成机器可查">7.4 运行时不变量（把「关系合法」变成机器可查）</a></li><li class="toc-h3"><a href="#75-sessionstore-生命周期">7.5 SessionStore 生命周期</a></li><li class="toc-h2"><a href="#8-核心子系统二工具系统-tools">8. 核心子系统二：工具系统 Tools</a></li><li class="toc-h3"><a href="#81-注册表模型tooldefinition">8.1 注册表模型：ToolDefinition</a></li><li class="toc-h3"><a href="#82-注册与可见性-api">8.2 注册与可见性 API</a></li><li class="toc-h3"><a href="#83-定义-dsldefinetool">8.3 定义 DSL：defineTool</a></li><li class="toc-h3"><a href="#84-执行管线五个事件全是扩展点">8.4 执行管线（五个事件，全是扩展点）</a></li><li class="toc-h2"><a href="#9-核心子系统三提示词组装-system-prompt">9. 核心子系统三：提示词组装 System Prompt</a></li><li class="toc-h3"><a href="#91-四个注册面systemprompt-类srcindexts338">9.1 四个注册面（<code>SystemPrompt</code> 类，<code>src/index.ts:338</code>）</a></li><li class="toc-h3"><a href="#92-assemble组装算法line-467">9.2 assemble：组装算法（line 467）</a></li><li class="toc-h3"><a href="#93-渲染">9.3 渲染</a></li><li class="toc-h2"><a href="#10-核心子系统四llm-适配层">10. 核心子系统四：LLM 适配层</a></li><li class="toc-h3"><a href="#101-词汇srctypests--messagets">10.1 词汇（<code>src/types.ts</code> / <code>message.ts</code>）</a></li><li class="toc-h3"><a href="#102-llmruntime-服务srcindexts284">10.2 LlmRuntime 服务（<code>src/index.ts:284</code>）</a></li><li class="toc-h3"><a href="#103-blockassembler唯一权威的-chunk消息组装算法">10.3 BlockAssembler：唯一权威的 chunk→消息组装算法</a></li><li class="toc-h3"><a href="#104-deepseek-adapter-案例">10.4 DeepSeek adapter 案例</a></li><li class="toc-h2"><a href="#11-横切机制作用域-scope-与-per-agent-注册">11. 横切机制：作用域 Scope 与 per-agent 注册</a></li><li class="toc-h3"><a href="#111-核心概念见-docsglossarymd-的-agent-scope-一组">11.1 核心概念（见 docs/glossary.md 的 agent-scope 一组）</a></li><li class="toc-h3"><a href="#112-createscope-与-scopetarget">11.2 createScope 与 scopeTarget</a></li><li class="toc-h3"><a href="#113-scopedlayersstorets">11.3 ScopedLayers（<code>store.ts</code>）</a></li><li class="toc-h3"><a href="#114-在-agent-层的运用">11.4 在 agent 层的运用</a></li><li class="toc-h2"><a href="#12-读透一个能力接缝shell-完整案例">12. 读透一个能力接缝：shell 完整案例</a></li><li class="toc-h3"><a href="#121-seam-三角">12.1 Seam 三角</a></li><li class="toc-h3"><a href="#122-service-definitionpackagesshellshellsrcindexts">12.2 Service Definition（<code>packages/shell/shell/src/index.ts</code>）</a></li><li class="toc-h3"><a href="#123-providerpackagesshellbash-localsrcindexts">12.3 Provider（<code>packages/shell/bash-local/src/index.ts</code>）</a></li><li class="toc-h3"><a href="#124-sandbox-变体继承--只替换-argv-外层">12.4 Sandbox 变体：继承 + 只替换 argv 外层</a></li><li class="toc-h3"><a href="#125-consumerpackagesshelltool-bashsrcindexts">12.5 Consumer（<code>packages/shell/tool-bash/src/index.ts</code>）</a></li><li class="toc-h3"><a href="#126-一次-bash-调用的数据流串起全文">12.6 一次 bash 调用的数据流（串起全文）</a></li><li class="toc-h3"><a href="#127-把案例推广到其他-seam">12.7 把案例推广到其他 seam</a></li><li class="toc-h2"><a href="#13-事件与可观测性dispatch-模式与三个事件域">13. 事件与可观测性：dispatch 模式与三个事件域</a></li><li class="toc-h3"><a href="#131-三个事件域docsarchitecturemd-的-events-一节">13.1 三个事件域（docs/architecture.md 的 Events 一节）</a></li><li class="toc-h3"><a href="#132-四个-dispatch-模式复习">13.2 四个 dispatch 模式（复习）</a></li><li class="toc-h3"><a href="#133-怎么读一个事件的三要素">13.3 怎么读一个事件的三要素</a></li><li class="toc-h3"><a href="#134-观察-vs-拦截的取舍">13.4 观察 vs 拦截的取舍</a></li><li class="toc-h2"><a href="#14-持久化快照与回放">14. 持久化、快照与回放</a></li><li class="toc-h3"><a href="#141-会话日志落盘">14.1 会话日志落盘</a></li><li class="toc-h3"><a href="#142-derivemessages-与回放">14.2 deriveMessages 与回放</a></li><li class="toc-h3"><a href="#143-fork-与-compaction">14.3 Fork 与 compaction</a></li><li class="toc-h3"><a href="#144-快照keyless-回放">14.4 快照（keyless 回放）</a></li><li class="toc-h2"><a href="#15-测试体系与-examples如何验证你的理解">15. 测试体系与 examples：如何验证你的理解</a></li><li class="toc-h3"><a href="#151-四层测试docstestingmd">15.1 四层测试（docs/testing.md）</a></li><li class="toc-h3"><a href="#152-三个-vitest-配置的职责">15.2 三个 vitest 配置的职责</a></li><li class="toc-h3"><a href="#153-一个包的单测长什么样">15.3 一个包的单测长什么样</a></li><li class="toc-h3"><a href="#154-examples-一览">15.4 examples/ 一览</a></li><li class="toc-h3"><a href="#155-headless-agent-的测试组织学习-snapshot-的最佳样本">15.5 headless-agent 的测试组织（学习 snapshot 的最佳样本）</a></li><li class="toc-h3"><a href="#156-用测试反推理解">15.6 用测试反推理解</a></li><li class="toc-h2"><a href="#16-动手实验写第一个工具换一个-provider">16. 动手实验：写第一个工具、换一个 provider</a></li><li class="toc-h3"><a href="#161-练习-a加一个最简工具">16.1 练习 A：加一个"最简工具"</a></li><li class="toc-h3"><a href="#162-练习-b给-bash-换一个-provider理解-seam-切换">16.2 练习 B：给 bash 换一个 provider（理解 seam 切换）</a></li><li class="toc-h3"><a href="#163-练习-c在-agentpre-step-里改写模型输入">16.3 练习 C：在 agent/pre-step 里改写模型输入</a></li><li class="toc-h2"><a href="#17-进阶学习路径">17. 进阶学习路径</a></li><li class="toc-h3"><a href="#171-读完主线之后按兴趣选分支">17.1 读完主线之后，按兴趣选分支</a></li><li class="toc-h3"><a href="#172-学会读-agent-notes设计决策记录">17.2 学会读 Agent Notes（设计决策记录）</a></li><li class="toc-h3"><a href="#173-理解仓库的工程文化贡献前必读">17.3 理解仓库的工程文化（贡献前必读）</a></li><li class="toc-h3"><a href="#174-推荐的精读顺序10-步路线图">17.4 推荐的精读顺序（10 步路线图）</a></li><li class="toc-h3"><a href="#175-常见误区">17.5 常见误区</a></li><li class="toc-h2"><a href="#附录-a核心文件索引">附录 A：核心文件索引</a></li><li class="toc-h2"><a href="#附录-b命令速查">附录 B：命令速查</a></li><li class="toc-h2"><a href="#附录-c术语对照">附录 C：术语对照</a></li></ul></nav>
+</aside>
+<div id="overlay"></div>
+<main id="content">
+<article>
+<h1>DeepSeek Harness 源码学习教程</h1>
+<blockquote>一份面向源码读者的系统学习指南。按「先跑起来 → 理解组合 → 看懂一次对话 → 解剖核心子系统 → 读透一个能力接缝 → 自己动手改」的顺序编排，每章都给出<strong>精确到文件:行号</strong>的阅读地图。 本文是学习路径文档，不是官方文档的替代品。权威契约请以 <a href="docs/">docs/</a> 下对应页面为准（本文每章末尾都给出「对照文档」小节），所有引用的行号基于撰写时的源码，请以实际代码为准。</blockquote>
+<h2 id="目录" class="section"><a class="anchor" href="#目录" aria-hidden="true">#</a>目录</h2>
+<ul><li><a href="#0-这份教程怎么用">0. 这份教程怎么用</a></li><li><a href="#1-这是什么项目概览与设计哲学">1. 这是什么：项目概览与设计哲学</a></li><li><a href="#2-准备环境与首次运行">2. 准备：环境与首次运行</a></li><li><a href="#3-仓库地图从哪里读起">3. 仓库地图：从哪里读起</a></li><li><a href="#4-先修课cordis-五思想">4. 先修课：Cordis 五思想</a></li><li><a href="#5-配置与组合cordisyml--profile--bundle--patch">5. 配置与组合：cordis.yml / profile / bundle / patch</a></li><li><a href="#6-一次-agent-运行的完整旅程">6. 一次 agent 运行的完整旅程</a></li><li><a href="#7-核心子系统一会话日志-session一切的事实来源">7. 核心子系统一：会话日志 Session（一切的事实来源）</a></li><li><a href="#8-核心子系统二工具系统-tools">8. 核心子系统二：工具系统 Tools</a></li><li><a href="#9-核心子系统三提示词组装-system-prompt">9. 核心子系统三：提示词组装 System Prompt</a></li><li><a href="#10-核心子系统四llm-适配层">10. 核心子系统四：LLM 适配层</a></li><li><a href="#11-横切机制作用域-scope-与-per-agent-注册">11. 横切机制：作用域 Scope 与 per-agent 注册</a></li><li><a href="#12-读透一个能力接缝shell-完整案例">12. 读透一个能力接缝：shell 完整案例</a></li><li><a href="#13-事件与可观测性dispatch-模式与三个事件域">13. 事件与可观测性：dispatch 模式与三个事件域</a></li><li><a href="#14-持久化快照与回放">14. 持久化、快照与回放</a></li><li><a href="#15-测试体系与-examples如何验证你的理解">15. 测试体系与 examples：如何验证你的理解</a></li><li><a href="#16-动手实验写第一个工具换一个-provider">16. 动手实验：写第一个工具、换一个 provider</a></li><li><a href="#17-进阶学习路径">17. 进阶学习路径</a></li><li><a href="#附录-a核心文件索引">附录 A：核心文件索引</a></li><li><a href="#附录-b命令速查">附录 B：命令速查</a></li><li><a href="#附录-c术语对照">附录 C：术语对照</a></li></ul>
+<hr>
+<h2 id="0-这份教程怎么用" class="section"><a class="anchor" href="#0-这份教程怎么用" aria-hidden="true">#</a>0. 这份教程怎么用</h2>
+<p>这份仓库是一套<strong>「一切皆插件」</strong>的 agent harness，代码量很大（<code>packages/</code> 下 40+ 个包），直接从头读到尾很容易迷路。本教程的目标不是带你逐行读完每一行，而是让你建立一条<strong>可以自我延伸的阅读主线</strong>：</p>
+<ol><li>先跑起来，看到真实输出（第 2、6 章）。</li><li>理解「一个运行中的 <code>dsh</code> 到底是什么」——它是一棵由配置叠加出来的插件树（第 4、5 章）。</li><li>追踪<strong>一次模型对话的完整代码旅程</strong>，这是全仓库最重要的主线（第 6 章）。</li><li>沿着这条主线解剖四个核心子系统：session、tools、system-prompt、llm（第 7–10 章）。</li><li>读懂横切机制 scope（第 11 章），再用一个完整的「能力接缝」（shell）把知识串起来（第 12 章）。</li><li>用测试与 examples 验证理解，然后动手改代码（第 15、16 章）。</li></ol>
+<p>建议的学习节奏：第 1–6 章一口气读完（约半天），形成整体画面；之后每天深入 1–2 个核心子系统；读到第 12 章时你已经可以读懂仓库里绝大多数代码了。</p>
+<p>每章末尾的「对照文档」指向仓库官方文档，那才是权威版本；本教程是它的「带注释的学习路线」。</p>
+<hr>
+<h2 id="1-这是什么项目概览与设计哲学" class="section"><a class="anchor" href="#1-这是什么项目概览与设计哲学" aria-hidden="true">#</a>1. 这是什么：项目概览与设计哲学</h2>
+<h3 id="11-一句话定位" class="section"><a class="anchor" href="#11-一句话定位" aria-hidden="true">#</a>1.1 一句话定位</h3>
+<p><strong>DeepSeek Harness（<code>dsh</code>）是 DeepSeek AI 开发的开源 agent harness</strong>，一个用来构建、运行、扩展智能体（agent）的运行时框架。它不是某个固定形态的聊天机器人，而是一套「组件 + 组装规则」：把模型适配器、工具、权限策略、会话存储、沙箱、Web UI 这些零件，按配置组合成你想要的 agent 产品。</p>
+<p>当前状态：<code>0.1.0-rc.5</code>，<strong>开发者预览</strong>，明确承诺会有破坏性变更。许可证 MIT。<code>README.md</code> / <code>README.zh.md</code> 是最短的项目介绍。</p>
+<h3 id="12-三条设计哲学先记住后面到处验证" class="section"><a class="anchor" href="#12-三条设计哲学先记住后面到处验证" aria-hidden="true">#</a>1.2 三条设计哲学（先记住，后面到处验证）</h3>
+<ul><li><strong>一切皆插件（Everything is a plugin）</strong>：没有特权核心。连模型适配、工具注册表、会话日志、agent 主循环本身都是插件，都通过配置可替换。你要扩展产品，不是去改某个核心文件，而是<strong>在插件树里再挂一个插件</strong>。架构文档 <code>docs/architecture.md</code> 的第一句话就是 "There is no privileged core to patch"。</li><li><strong>构建在 Cordis 之上</strong>：<code>vendor/</code> 目录 vendored 了 <a href="https://github.com/cordiverse/cordis" class="ext">Cordis</a> 插件框架（设计来自论文《A Programming Paradigm for Spatiotemporal Composability》）。Cordis 提供「插件、服务、类型化事件、可逆副作用」这套机制，<code>dsh</code> 是建在它上面的产品层。不理解 Cordis，就看不懂这个仓库。</li><li><strong>模型可见 ⟺ 已记录（Model-visible means logged）</strong>：模型看到的每一条上下文都必须能从会话日志重建。这条不变量由运行时代码断言，是整个仓库最深的约束之一，也是理解 session 子系统的钥匙。</li></ul>
+<h3 id="13-一个运行中的-dsh-是什么" class="section"><a class="anchor" href="#13-一个运行中的-dsh-是什么" aria-hidden="true">#</a>1.3 一个运行中的 <code>dsh</code> 是什么</h3>
+<p>读代码前先建立这个心智模型：</p>
+<div class="codeblock"><pre><code>一个运行中的 dsh = 一棵 Cordis 插件树
+    ├─ 由分层配置（bundle patch → profile patch → home patch → overlay）组装
+    ├─ 树里每个插件是一个 Cordis 插件（提供 ctx.xxx 服务 / 注册事件监听 / 安装副作用）
+    ├─ 有一个或多个 Agent（agent-loop 驱动，每个 agent 有自己的 scope）
+    ├─ 每个 Agent 关联一个 Session（append-only 事件日志 = 一切上下文来源）
+    └─ 一次对话 = turn（若干 step），每个 step = 一次模型调用 + 它触发的工具执行</code></pre><button class="copy" type="button" title="复制代码">复制</button></div>
+<p>后面所有章节都是在给这张图的每个节点补细节。</p>
+<h3 id="14-这个仓库适合读什么不适合读什么" class="section"><a class="anchor" href="#14-这个仓库适合读什么不适合读什么" aria-hidden="true">#</a>1.4 这个仓库适合读什么、不适合读什么</h3>
+<p>适合精读：<code>packages/core/*</code>（session、tools、system-prompt、agent、agent-loop、scope）、<code>packages/llm/llm</code>、<code>packages/shell/shell</code>（一个完整接缝）、<code>packages/boot/app-boot</code>、<code>packages/bundle/*</code>、<code>examples/headless-agent</code>。</p>
+<p>先扫一眼、需要时再深入：<code>vendor/</code>（Cordis 本体）、<code>packages/client/*</code>（浏览器端）、<code>python/</code>、<code>apps/web</code>（前端）。</p>
+<blockquote>对照文档：<a href="README.zh.md">README.zh.md</a>、<a href="docs/architecture.md">docs/architecture.md</a>、<a href="docs/glossary.md">docs/glossary.md</a></blockquote>
+<hr>
+<h2 id="2-准备环境与首次运行" class="section"><a class="anchor" href="#2-准备环境与首次运行" aria-hidden="true">#</a>2. 准备：环境与首次运行</h2>
+<h3 id="21-环境要求" class="section"><a class="anchor" href="#21-环境要求" aria-hidden="true">#</a>2.1 环境要求</h3>
+<ul><li>Node.js <code>^22.19 || &gt;=24</code>（<code>package.json</code> 的 <code>engines</code>）。</li><li>pnpm（仓库固定 <code>pnpm@11.7.0</code>，用 <code>corepack enable</code> 启用）。</li><li>可选：DeepSeek API key（跑真实模型、e2e、录制快照时需要）。</li></ul>
+<h3 id="22-从源码构建" class="section"><a class="anchor" href="#22-从源码构建" aria-hidden="true">#</a>2.2 从源码构建</h3>
+<div class="codeblock"><pre><code><span class="tok-kw">pnpm</span> install
+<span class="tok-kw">pnpm</span> run typecheck <span class="tok-comment">  # 首次克隆后跑一次，通过即环境就绪</span>
+<span class="tok-kw">pnpm</span> run build <span class="tok-comment">      # 构建 lib 和 web</span></code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">sh</span></div>
+<p>构建体系比较特殊：tsc 分 Host / Client 两个 aggregate 编译（<code>tsconfig.host.json</code> / <code>tsconfig.client.json</code>），因为 Host 和 Client 两侧都对 Cordis 的 <code>Context</code> 接口做 declaration merging，同一个 <code>ts.Program</code> 里同时看到两套会冲突。详见 <a href="docs/development.md">docs/development.md</a> 的「TypeScript project layout」。</p>
+<h3 id="23-三种运行方式先记住后面会深入" class="section"><a class="anchor" href="#23-三种运行方式先记住后面会深入" aria-hidden="true">#</a>2.3 三种运行方式（先记住，后面会深入）</h3>
+<div class="codeblock"><pre><code><span class="tok-kw">pnpm</span> dsh web <span class="tok-comment">                                  # Web UI，默认 http://127.0.0.1:3080</span>
+<span class="tok-kw">pnpm</span> dsh --profile headless <span class="tok-str">"你的任务"</span> <span class="tok-comment">         # 一次性 headless 任务（需要 DEEPSEEK_API_KEY）</span>
+<span class="tok-kw">pnpm</span> run demo:acp <span class="tok-comment">                             # ACP 自动化服务器（JSON-RPC over stdio）</span></code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">sh</span></div>
+<blockquote>对照文档：<a href="docs/development.md">docs/development.md</a>（setup tutorial + demos 一节）</blockquote>
+<hr>
+<h2 id="3-仓库地图从哪里读起" class="section"><a class="anchor" href="#3-仓库地图从哪里读起" aria-hidden="true">#</a>3. 仓库地图：从哪里读起</h2>
+<h3 id="31-顶层结构" class="section"><a class="anchor" href="#31-顶层结构" aria-hidden="true">#</a>3.1 顶层结构</h3>
+<table><thead><tr><th>路径</th><th>内容</th><th>优先级</th></tr></thead><tbody><tr><td><code>packages/</code></td><td>40+ 个 <code>@deepseek-ai/dsh-*</code> 工作区包，按 <code>&lt;group&gt;/&lt;pkg&gt;</code> 组织</td><td>精读对象</td></tr><tr><td><code>apps/</code></td><td><code>cli</code>（命令行入口）、<code>web</code>（Web 前端）</td><td>cli 值得精读</td></tr><tr><td><code>examples/</code></td><td>可运行的 <code>cordis.yml</code> 叶子（headless、acp、web-cordis…）</td><td>必读，是最短可运行配置</td></tr><tr><td><code>docs/</code></td><td>双语架构文档、subsystems 参考、cookbook</td><td>对照阅读</td></tr><tr><td><code>vendor/</code></td><td>vendored 的 Cordis 源码（含 loader、include 等）</td><td>需要时精读</td></tr><tr><td><code>python/</code></td><td>Python SDK 与内置运行时</td><td>次要</td></tr><tr><td><code>native/</code></td><td>landlock-run 原生模块（沙箱）</td><td>次要</td></tr><tr><td><code>website/</code></td><td>VitePress 文档站</td><td>次要</td></tr><tr><td><code>.agents/notes/</code></td><td>Agent Notes：设计决策记录（为什么这么设计）</td><td>进阶</td></tr></tbody></table>
+<h3 id="32-packages-里先读哪几个" class="section"><a class="anchor" href="#32-packages-里先读哪几个" aria-hidden="true">#</a>3.2 packages/ 里先读哪几个</h3>
+<p>按「主线」顺序：</p>
+<ol><li><code>packages/boot/app-boot/</code> —— 如何把配置变成一棵插件树（第 5、6 章）。</li><li><code>packages/bundle/</code> —— <code>base</code> / <code>headless</code> / <code>web-app</code> 三个 bundle 的 <code>cordis.patch.yml</code>，是「默认产品配置长什么样」的最佳答案。</li><li><code>packages/core/session/</code> —— 会话日志（第 7 章）。</li><li><code>packages/core/tools/</code> —— 工具系统（第 8 章）。</li><li><code>packages/core/system-prompt/</code> —— 提示词组装（第 9 章）。</li><li><code>packages/llm/llm/</code> —— 模型适配（第 10 章）。</li><li><code>packages/core/agent/</code> + <code>packages/core/agent-loop/</code> —— Agent 与主循环（第 6 章主线）。</li><li><code>packages/core/scope/</code> —— per-agent 注册（第 11 章）。</li><li><code>packages/shell/shell</code> + <code>bash-local</code> + <code>tool-bash</code> —— 完整能力接缝范本（第 12 章）。</li></ol>
+<p>每组 <code>packages/&lt;group&gt;/&lt;pkg&gt;/README.md</code> 是该包契约的权威来源（配置字段、语义、扩展点），精读源码前先读它。</p>
+<h3 id="33-一个典型包的内部结构" class="section"><a class="anchor" href="#33-一个典型包的内部结构" aria-hidden="true">#</a>3.3 一个典型包的内部结构</h3>
+<div class="codeblock"><pre><code>packages/shell/bash-local/
+  package.json        # dsh 元数据、依赖、exports
+  src/index.ts        # 插件源码（apply/Service 类）
+  src/invariant.ts    # 运行时不变量伴生插件（第 15 章）
+  tests/*.spec.ts     # 单测
+  README.md           # 包契约</code></pre><button class="copy" type="button" title="复制代码">复制</button></div>
+<blockquote>对照文档：<a href="docs/development.md">docs/development.md</a> 的 contributor reference；<a href="packages/README.md">packages/README.md</a> 的组说明</blockquote>
+<hr>
+<h2 id="4-先修课cordis-五思想" class="section"><a class="anchor" href="#4-先修课cordis-五思想" aria-hidden="true">#</a>4. 先修课：Cordis 五思想</h2>
+<p>整个仓库建立在 Cordis 之上。<code>docs/cordis-primer.md</code> 用五句话概括，这里展开成能读代码的程度。</p>
+<h3 id="41-思想一插件是一个实现-service-的对象" class="section"><a class="anchor" href="#41-思想一插件是一个实现-service-的对象" aria-hidden="true">#</a>4.1 思想一：插件是一个实现 Service 的对象</h3>
+<p>一个 Cordis 插件可以是一个带 <code>apply(ctx)</code> 的函数，也可以是一个 <code>Service</code> 子类。看两个真实例子：</p>
+<ul><li>函数式插件：<code>packages/llm/llm-deepseek/src/index.ts</code> 的 <code>apply(ctx, config)</code> 里 <code>registerAdapter(...)</code>。</li><li>Service 子类：<code>packages/shell/shell/src/index.ts</code> 的 <code>export abstract class ShellExecutor extends Service</code>，构造器里 <code>super(ctx, 'shell')</code> 声明它要占据 <code>ctx.shell</code> 这个键。</li></ul>
+<h3 id="42-思想二context-是服务的仓库" class="section"><a class="anchor" href="#42-思想二context-是服务的仓库" aria-hidden="true">#</a>4.2 思想二：Context 是服务的仓库</h3>
+<p>服务按 <code>ctx.&lt;key&gt;</code> 认领，其他插件<strong>通过键找服务，而不是 import 具体实现</strong>。这就是解耦的根源：<code>ctx.shell</code> 背后到底是 bash-local 还是 bash-sandbox，调用方完全不知道也不关心。</p>
+<p>一个 Service 定义是怎么把自己"装进" ctx 的：</p>
+<div class="codeblock"><pre><code><span class="tok-comment">// packages/shell/shell/src/index.ts:40</span>
+<span class="tok-kw">declare</span> <span class="tok-kw">module</span> <span class="tok-str">'@deepseek-ai/cordis'</span> {
+  <span class="tok-kw">interface</span> <span class="tok-type">Context</span> {
+    shell: <span class="tok-type">ShellExecutor</span>
+  }
+}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<p>这是 TypeScript 的 declaration merging：任何包都能扩展 <code>Context</code> 接口。<code>packages/</code> 里几乎每个能力包都有这么一段 <code>declare module</code>。</p>
+<h3 id="43-思想三用-inject-声明依赖" class="section"><a class="anchor" href="#43-思想三用-inject-声明依赖" aria-hidden="true">#</a>4.3 思想三：用 <code>inject</code> 声明依赖</h3>
+<p>插件需要别的服务时，声明 <code>static inject = ['subprocess']</code>。Cordis 会<strong>等服务存在后再激活该插件</strong>，所以加载顺序是通过服务依赖表达出来的，而不是手工编排启动顺序。例：<code>packages/shell/bash-local/src/index.ts</code> 的 <code>LocalBashExecutor</code> 注入 <code>ctx.subprocess</code>；<code>packages/shell/tool-bash/src/index.ts</code> 注入 <code>['tools', 'shell', 'systemPrompt', 'shellEnv']</code>。</p>
+<h3 id="44-思想四类型化事件四种种分发模式" class="section"><a class="anchor" href="#44-思想四类型化事件四种种分发模式" aria-hidden="true">#</a>4.4 思想四：类型化事件（四种种分发模式）</h3>
+<p>服务通过类型化事件通信。四种分发模式决定了监听器的行为和返回值：</p>
+<table><thead><tr><th>模式</th><th>方法</th><th>等待?</th><th>顺序</th><th>有返回值?</th><th>用途</th></tr></thead><tbody><tr><td><code>emit</code></td><td><code>ctx.emit</code></td><td>否</td><td>注册顺序</td><td>否</td><td>观察（fire-and-forget）</td></tr><tr><td><code>waterfall</code></td><td><code>ctx.waterfall</code></td><td>否</td><td>注册顺序</td><td>是</td><td>中间件：包装/拦截/改写</td></tr><tr><td><code>parallel</code></td><td><code>ctx.parallel</code></td><td>是</td><td>并发</td><td>否</td><td>扇出（如落盘）</td></tr><tr><td><code>serial</code></td><td><code>ctx.serial</code></td><td>是</td><td>注册顺序</td><td>是</td><td>按序决策</td></tr></tbody></table>
+<p>关键点：<strong>waterfall 是 around-middleware</strong>。监听器收到 <code>(...args, next)</code>，调用 <code>next()</code> 才会把结果传给下一个监听器；不调用 <code>next()</code> 就短路。看仓库里两个核心 waterfall：</p>
+<div class="codeblock"><pre><code><span class="tok-comment">// llm 调用入口：llm/stream 是围绕每次模型流式调用的 waterfall</span>
+<span class="tok-comment">// packages/llm/llm/src/index.ts:913</span>
+stream(options) {
+  <span class="tok-kw">return</span> <span class="tok-kw">this</span>.streamWithRegistration(options)
+}
+<span class="tok-kw">private</span> streamWithRegistration(options, prepared?) {
+  <span class="tok-kw">return</span> <span class="tok-kw">this</span>.ctx.waterfall(
+    <span class="tok-kw">this</span>, <span class="tok-str">'llm/stream'</span>, options,
+    () =&gt; <span class="tok-kw">this</span>.adapterStream(options, prepared),  <span class="tok-comment">// 终末 adapter 边界</span>
+  )
+}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<div class="codeblock"><pre><code><span class="tok-comment">// 工具执行入口：tools/execute 是 around-dispatch</span>
+<span class="tok-comment">// packages/core/tools/src/index.ts:1569</span>
+<span class="tok-kw">const</span> result = <span class="tok-kw">await</span> <span class="tok-kw">this</span>.ctx.waterfall(
+  carrier, <span class="tok-str">'tools/execute'</span>, mutableExec,
+  () =&gt; <span class="tok-kw">this</span>.dispatchToolBody(mutableExec),  <span class="tok-comment">// 真正执行 tool.execute(args, exec)</span>
+)</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<h3 id="45-思想五注册是可逆副作用" class="section"><a class="anchor" href="#45-思想五注册是可逆副作用" aria-hidden="true">#</a>4.5 思想五：注册是可逆副作用</h3>
+<p>工具、提示词分节、适配器、监听器全部通过 <code>ctx.effect()</code> / <code>ctx.on()</code> 安装，插件卸载时自动回退。仓库里的约定是「每个 <code>register()</code> 都返回 disposer」。</p>
+<p><strong>阅读技巧</strong>：在源码里看到 <code>this.ctx.waterfall(carrier, 'xxx', ...)</code> 或 <code>this.ctx.effect(...)</code>，就想「这里可以挂插件」——这就是扩展点。<code>docs/cordis-primer.md</code> 的「Practical Rules」一节和 <code>docs/architecture.md</code> 的「Where new behavior goes」表格列出了所有主要挂点。</p>
+<blockquote>对照文档：<a href="docs/cordis-primer.md">docs/cordis-primer.md</a>、<a href="docs/cordis-tutorial/index.md">docs/cordis-tutorial/index.md</a>（动手教程）、<a href="docs/glossary.md">docs/glossary.md</a> 的 dispatch 模式</blockquote>
+<hr>
+<h2 id="5-配置与组合cordisyml--profile--bundle--patch" class="section"><a class="anchor" href="#5-配置与组合cordisyml--profile--bundle--patch" aria-hidden="true">#</a>5. 配置与组合：cordis.yml / profile / bundle / patch</h2>
+<p><strong>核心结论（研究所得）</strong>：<code>dsh</code> 的启动 = <strong>一个空配置 + 按层叠加的 patch 列表</strong>。没有"读一个大配置文件"，而是 Cordis 的 <code>cordis-plugin-include</code> 把每一层的 patch 应用到<strong>空 entry 列表</strong>上，再让 Loader 挂载成插件树。<strong>连"根配置"本身都是补丁的产物。</strong></p>
+<h3 id="51-最小可见配置examplesheadless-agentcordisyml" class="section"><a class="anchor" href="#51-最小可见配置examplesheadless-agentcordisyml" aria-hidden="true">#</a>5.1 最小可见配置：examples/headless-agent/cordis.yml</h3>
+<p>这是学习配置的最佳起点。<code>examples/headless-agent/cordis.yml</code> 是一个 YAML 列表，每个元素一行一个插件 entry：</p>
+<div class="codeblock"><pre><code>- id: llm-deepseek
+  name: <span class="tok-str">'@deepseek-ai/dsh-llm-deepseek'</span>
+  config:
+    thinking: enabled
+    reasoningEffort: max
+    models:
+      - id: deepseek-v4-pro
+        contextWindow: <span class="tok-num">128000</span>
+
+- id: bash
+  name: <span class="tok-str">'@deepseek-ai/dsh-bash-local'</span>
+  config:
+    timeoutMs: <span class="tok-num">60000</span>
+
+- id: agent-spine
+  name: <span class="tok-str">'@deepseek-ai/dsh-agent-spine-demo'</span>
+  config:
+    agents:
+      - id: main
+        provider: deepseek-official
+        model: deepseek-v4-flash
+        cwd: !!js process.cwd()
+    persona: |
+      <span class="tok-type">You</span> are headless-agent, a coding assistant powered by the {{model}} model.</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">yaml</span></div>
+<p>注意几点：</p>
+<ul><li><code>config</code> 里的 <code>!!js process.cwd()</code>：<strong><code>!!js</code> 是 JS 表达式语法</strong>，在插件激活时、于该 entry 自己的注入上下文里求值（<code>vendor/loader/src/config/utils.ts</code> 的 <code>evaluate</code>）。所以能写 <code>!!js ctx.xxx</code> 或 <code>!!js process.env.X</code>。</li><li><code>{{model}}</code>：system-prompt 的变量插值（第 9 章）。</li><li><code>name</code> 是插件包名，<code>id</code> 是本配置文件里的行标识——<strong>后面的 patch 按 id 寻址</strong>（见 5.3）。</li></ul>
+<h3 id="52-profile命名的组合方案" class="section"><a class="anchor" href="#52-profile命名的组合方案" aria-hidden="true">#</a>5.2 Profile：命名的组合方案</h3>
+<p>一个 <strong>profile</strong> 是放在 <code>$DSH_HOME/profiles/&lt;name&gt;/</code> 下的一个目录（<code>$DSH_HOME</code> 解析：显式配置 &gt; 环境变量 &gt; <code>~/.dsh</code>，见 <code>packages/util/home-paths/src/index.ts:87</code>）。目录内容是：</p>
+<ul><li><code>package.json</code>：<code>dsh.profile.bundles</code> 字段列出有序的 bundle 名（<code>packages/boot/app-boot/src/profile.ts:114</code> 定义了模板：<code>web = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']</code>，<code>headless = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless']</code>）。</li><li><code>cordis.patch.yml</code>：该 profile 用户自己的 patch 层。</li><li><code>pnpm-workspace.yaml</code>：放 out-of-tree 插件。</li></ul>
+<p>首次运行某 profile 时按模板自动初始化（<code>initProfile</code>）。</p>
+<h3 id="53-bundle可分发可叠加的配置代码包" class="section"><a class="anchor" href="#53-bundle可分发可叠加的配置代码包" aria-hidden="true">#</a>5.3 Bundle：可分发/可叠加的配置+代码包</h3>
+<p>一个 <strong>bundle</strong> 是分发格式：<code>package.json</code> 里声明 <code>"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }</code>（例：<code>packages/bundle/base/package.json</code>）。缺这个字段的包被列为 bundle 会 fail-loud。</p>
+<p><code>cordis.patch.yml</code> 是顶层 YAML 数组，两种元素（<code>vendor/include/src/index.ts:145</code>）：</p>
+<ul><li><strong><code>insert</code></strong>：往空树里注入一行或多行（<code>packages/bundle/base/cordis.patch.yml</code> 开头就是一大段 <code>- insert:</code>）。</li><li><strong><code>{ id, config/... }</code></strong>：按 id 寻址某一行，整体替换它的 <code>config</code>（<strong>整行替换，不是合并</strong>）。</li></ul>
+<p><code>dsh-base</code> 是每个 profile 的第一层：模型适配、工具、持久化、沙箱、审批、settings、credentials 等基础行都从这里插入。<code>dsh-headless</code> / <code>dsh-web-app</code> 在它之上按 id 覆盖、或 insert 自己的行。</p>
+<h3 id="54-分层顺序这是配置系统的核心" class="section"><a class="anchor" href="#54-分层顺序这是配置系统的核心" aria-hidden="true">#</a>5.4 分层顺序（这是配置系统的核心）</h3>
+<p><code>apps/cli/src/profile-boot.ts</code> 的 <code>allPatches()</code>（约 line 122）拼出精确顺序：</p>
+<div class="codeblock"><pre><code>1. bundlePatches   # dsh.profile.bundles 里每个 bundle 的 patch，按列出顺序串联
+2. profile.patches # 该 profile 自己的 cordis.patch.yml
+3. homePatches     # $DSH_HOME/cordis.patch.yml（机器级偏好，高于 profile）
+4. overlays        # --patch &lt;file&gt;（按 argv 顺序）+ telemetry 开关 + shipped agent-presets</code></pre><button class="copy" type="button" title="复制代码">复制</button></div>
+<p>后层胜出（"last write wins"），且 patch 按 id 寻址——所以用户在 <code>$DSH_HOME/profiles/web/cordis.patch.yml</code> 里写一行 <code>{ id: bash, config: {...} }</code> 就能覆盖 base bundle 里 bash 的配置，不必动 bundle。</p>
+<h3 id="55-观察你自己的配置树" class="section"><a class="anchor" href="#55-观察你自己的配置树" aria-hidden="true">#</a>5.5 观察你自己的配置树</h3>
+<div class="codeblock"><pre><code><span class="tok-kw">pnpm</span> dsh --profile web --dump-config | head -<span class="tok-num">80</span></code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">sh</span></div>
+<p>这个命令<strong>不 boot、不求值 <code>!!js</code></strong>，但用与 boot 完全相同的 <code>applyEntryPatches</code> 调用逐层叠加，输出一份可再次加载的 YAML（带 <code># ==</code> 注释分组，<code>!!js</code> 原样打印）。<code>--dump-default-config</code> 只打 bundle 层（跳过用户层），是恢复诊断工具。入口在 <code>apps/cli/src/dump-config.ts</code>。</p>
+<p><strong>动手实验</strong>：编辑 <code>$DSH_HOME/profiles/web/cordis.patch.yml</code> 覆盖某行 id 后重新 dump，看 <code>patched by</code> 注释的变化——这是理解"分层寻址"最快的方式。</p>
+<h3 id="56-从配置到树boot-挂载" class="section"><a class="anchor" href="#56-从配置到树boot-挂载" aria-hidden="true">#</a>5.6 从配置到树：boot 挂载</h3>
+<p><code>apps/cli/src/bin.ts</code> → <code>profile-boot.ts</code> 的 <code>runProfile</code> → <code>packages/boot/app-boot/src/index.ts</code> 的 <code>boot()</code>：</p>
+<ol><li><code>new Context()</code>，设 <code>ctx.baseUrl</code>，<code>ctx.plugin(Loader)</code>；</li><li>注入环境快照与 cmdline（<code>ctx.cmdlineArgs</code> + 有界 exit）；</li><li><code>mountRootInclude(ctx, rootConfig, patches)</code>：把 <code>include</code> 设为 builtin，创建一个 id 固定为 <code>include</code> 的根 entry，config 为 <code>{ path: &lt;profile&gt;/cordis.yml, patches: [...全部层] }</code>；</li><li><code>await ctx.get('loader')?.await()</code>，然后 <code>assertEntriesActivated()</code> 校验每个 entry 有 fiber 且 ACTIVE，<strong>失败即 fail-loud</strong>。</li></ol>
+<p>树安定后，<code>watchUserPatches</code> 盯 profile 级和 home 级的 <code>cordis.patch.yml</code>，支持配置热重载（<code>composeLive</code> 用 <code>structuredClone</code> 重建同一顺序，bundle 永远在下、overlay 永远在上）。</p>
+<blockquote>对照文档：<a href="docs/architecture.md">docs/architecture.md</a> 的 Profiles and bundles 一节、<a href="docs/cordis-primer.md">docs/cordis-primer.md</a> 的 Loader Configuration 一节、<a href="docs/config-catalog.md">docs/config-catalog.md</a>（生成式配置目录）</blockquote>
+<hr>
+<h2 id="6-一次-agent-运行的完整旅程" class="section"><a class="anchor" href="#6-一次-agent-运行的完整旅程" aria-hidden="true">#</a>6. 一次 agent 运行的完整旅程</h2>
+<p>这一章是全仓库的主线。目标是精确回答：<strong>从 <code>dsh --profile headless "任务"</code> 到模型吐出回答，代码里发生了什么。</strong></p>
+<h3 id="61-概念精确定义来自-docsglossarymd" class="section"><a class="anchor" href="#61-概念精确定义来自-docsglossarymd" aria-hidden="true">#</a>6.1 概念精确定义（来自 docs/glossary.md）</h3>
+<ul><li><strong>step</strong>：一次模型请求 + 该响应触发的工具执行。</li><li><strong>turn</strong>：一个会话里一次"被接受的输入排空"，含零个或多个 step；模型和工具都停下来或终止策略介入时结束。</li><li><strong>round</strong>：更外层策略的一次迭代（如 goal round、Ralph round），可含一个 turn。</li></ul>
+<h3 id="62-事件时间线先看这张图再看代码" class="section"><a class="anchor" href="#62-事件时间线先看这张图再看代码" aria-hidden="true">#</a>6.2 事件时间线（先看这张图，再看代码）</h3>
+<p><code>docs/architecture.md</code> 的 Turn flow 一节画了完整时序，核心是：</p>
+<div class="codeblock"><pre><code>turn/start
+  → 声明下一个 step 的输入（inbox.claim）
+  → 组装提示词分节 + 工具 schema（systemPrompt.assemble）
+  → agent/pre-step            (waterfall：可改写/拒绝)
+  → step/start
+  → 把已接受的 user 消息 append 进日志（user/message）
+  → agent/request             (waterfall：可替换请求配置)
+  → llm/stream → assistant/chunk* → assistant/message
+  → tool/call* → tools/pre-execute → tools/execute → tools/post-execute → tool/result*
+  → step/end
+  → 工具结果还需要下一次请求 或 又有输入到达 → 下一个 step
+  → agent/turn-stopping       (serial：可叫停)
+turn/end</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">text</span></div>
+<h3 id="63-主循环代码骨架reactloopagent" class="section"><a class="anchor" href="#63-主循环代码骨架reactloopagent" aria-hidden="true">#</a>6.3 主循环代码骨架：ReactLoopAgent</h3>
+<p>核心文件：<code>packages/core/agent-loop/src/agent.ts</code>。类名 <code>ReactLoopAgent</code>，是一个 phase 状态机：<code>idle</code> / <code>maintenance</code> / <code>running</code>。</p>
+<p><strong>唤醒</strong>：<code>send()</code> 往 inbox 塞消息，<code>wakeDriver()</code> 从 idle 进入 running 并跑 <code>kick()</code>：</p>
+<div class="codeblock"><pre><code>wakeDriver()            <span class="tok-comment">// agent.ts 约 line 185</span>
+  idle → setPhase(running) → ctx.agents.withInitiator(<span class="tok-kw">this</span>, () =&gt; <span class="tok-kw">this</span>.kick())
+kick()                  <span class="tok-comment">// 收敛回 idle</span>
+  <span class="tok-kw">while</span> (<span class="tok-kw">await</span> <span class="tok-kw">this</span>.turn()) {}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<p><strong>一个 turn</strong>（<code>turn()</code> 约 line 260）——这是 turn/step 事件的确切触发点：</p>
+<div class="codeblock"><pre><code><span class="tok-kw">this</span>.session.append(<span class="tok-str">'turn/start'</span>, { turn })        <span class="tok-comment">// ← turn/start</span>
+<span class="tok-kw">while</span> (<span class="tok-kw">true</span>) {
+  <span class="tok-kw">const</span> decision = <span class="tok-kw">await</span> <span class="tok-kw">this</span>.preStep(target, { turn, step })
+  <span class="tok-kw">if</span> (decision.kind === <span class="tok-str">'reject'</span>) { <span class="tok-comment">/* turn 以 blocked 关闭 */</span> <span class="tok-kw">return</span> <span class="tok-kw">false</span> }
+  <span class="tok-kw">if</span> (decision.messages.length === <span class="tok-num">0</span> &amp;&amp; ...) <span class="tok-kw">break</span>
+  <span class="tok-kw">this</span>.session.append(<span class="tok-str">'step/start'</span>, { turn, step }) <span class="tok-comment">// ← step/start</span>
+  <span class="tok-kw">try</span> {
+    <span class="tok-kw">for</span> (<span class="tok-kw">const</span> message <span class="tok-kw">of</span> decision.messages)
+      <span class="tok-kw">this</span>.session.append(<span class="tok-str">'user/message'</span>, message, { surfaceOp: <span class="tok-str">'append'</span> }) <span class="tok-comment">// ← user/message</span>
+    <span class="tok-kw">const</span> stepEnd = <span class="tok-kw">await</span> <span class="tok-kw">this</span>.step(decision.assembly)
+    ...
+  } <span class="tok-kw">finally</span> {
+    <span class="tok-kw">this</span>.session.append(<span class="tok-str">'step/end'</span>, { turn, step }) <span class="tok-comment">// ← step/end</span>
+  }
+  <span class="tok-kw">if</span> (turnEnds &amp;&amp; <span class="tok-kw">this</span>.inbox.nextStep.length === <span class="tok-num">0</span>)
+    <span class="tok-kw">await</span> <span class="tok-kw">this</span>.dispatch.serial(<span class="tok-str">'agent/turn-stopping'</span>, { turn, signal }) <span class="tok-comment">// ← serial 停止边界</span>
+  <span class="tok-kw">if</span> (turnEnds &amp;&amp; <span class="tok-kw">this</span>.inbox.nextStep.length === <span class="tok-num">0</span>) <span class="tok-kw">break</span>
+  target = <span class="tok-str">'next-step'</span>
+}
+<span class="tok-kw">this</span>.session.append(<span class="tok-str">'turn/end'</span>, { turn, reason: turnEnds! })  <span class="tok-comment">// ← turn/end</span></code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<p><strong>preStep</strong>（约 line 245）：<code>inbox.claim(target, turn)</code> → <code>systemPrompt.assemble()</code> → <code>runtimeContext.project()</code> → waterfall <code>agent/pre-step</code>。默认返回 <code>{ kind: 'enter', messages }</code>；listener 可改写 messages，或返回 <code>reject</code> 让整个 turn 以 <code>blocked</code> 关闭。</p>
+<p><strong>一个 step</strong>（<code>step()</code> 约 line 330）——一次或多次模型往返：</p>
+<div class="codeblock"><pre><code><span class="tok-kw">while</span> (<span class="tok-kw">true</span>) {
+  <span class="tok-kw">const</span> { request, preparedCall } = <span class="tok-kw">await</span> <span class="tok-kw">this</span>.buildRequest(...)
+  <span class="tok-kw">const</span> assembler = <span class="tok-kw">new</span> <span class="tok-type">BlockAssembler</span>()
+  <span class="tok-kw">const</span> stream = preparedCall?.stream(request) ?? <span class="tok-kw">this</span>.loopCtx.llm.stream(request)
+  <span class="tok-kw">for</span> <span class="tok-kw">await</span> (<span class="tok-kw">const</span> chunk <span class="tok-kw">of</span> stream) {
+    chunkSeqs.push(<span class="tok-kw">this</span>.session.append(<span class="tok-str">'assistant/chunk'</span>, { turn, step, chunk }).seq) <span class="tok-comment">// ← assistant/chunk</span>
+    assembler.push(chunk)
+  }
+  <span class="tok-kw">const</span> finish = assembler.finish
+  <span class="tok-kw">if</span> (finish.kind === <span class="tok-str">'error'</span> || finish.kind === <span class="tok-str">'aborted'</span>) {
+    <span class="tok-kw">const</span> action = <span class="tok-kw">await</span> <span class="tok-kw">this</span>.dispatch.waterfall(<span class="tok-str">'agent/request-error'</span>, ...)
+    <span class="tok-kw">if</span> (action?.kind !== <span class="tok-str">'retry'</span>) <span class="tok-kw">throw</span> <span class="tok-kw">new</span> <span class="tok-type">LlmError</span>(...)
+    <span class="tok-kw">continue</span>
+  }
+  <span class="tok-kw">const</span> message = createAssistantMessage({ content: assembler.blocks(), ... })
+  <span class="tok-kw">this</span>.session.append(<span class="tok-str">'assistant/message'</span>, { turn, step, message, ... },
+    { surfaceOp: <span class="tok-str">'append'</span>, sourceEventSeqs: chunkSeqs })     <span class="tok-comment">// ← assistant/message</span>
+  <span class="tok-kw">if</span> (finish.kind === <span class="tok-str">'max-tokens'</span>) <span class="tok-kw">return</span> { kind: <span class="tok-str">'max-tokens'</span> }
+  <span class="tok-kw">const</span> toolCalls = message.content.filter(b =&gt; b.<span class="tok-kw">type</span> === <span class="tok-str">'tool-call'</span>)
+  <span class="tok-kw">if</span> (toolCalls.length === <span class="tok-num">0</span>) <span class="tok-kw">return</span> { kind: <span class="tok-str">'completed'</span> }
+  <span class="tok-kw">const</span> { concluded } = <span class="tok-kw">await</span> executeToolCalls(<span class="tok-kw">this</span>.loopCtx, turn, step, toolCalls, signal,
+    ctx =&gt; <span class="tok-kw">this</span>.inbox.splice(<span class="tok-str">'next-step'</span>, <span class="tok-kw">this</span>.inbox.nextStep.length, <span class="tok-num">0</span>, [ctx]))
+  <span class="tok-kw">return</span> concluded ? { kind: <span class="tok-str">'completed'</span> } : <span class="tok-kw">null</span>    <span class="tok-comment">// null → 同一步继续请求模型</span>
+}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<p>关键观察：</p>
+<ul><li><strong>一个 step = 一次模型调用 + 它请求的工具执行</strong>；模型在工具结果后若还要继续，会在<strong>同一 step 内</strong>再发起请求（<code>return null</code> 回到 <code>while(true)</code>）。</li><li><code>assistant/message</code> 的 <code>sourceEventSeqs: chunkSeqs</code> 把最终消息与其原始 chunk 绑定，保证 token 级回放保真。</li><li>模型流式返回的每个 chunk <strong>边收边 append 进日志</strong>——这就是「模型可见 ⟺ 已记录」的运行机制。</li></ul>
+<h3 id="64-工具执行的调度" class="section"><a class="anchor" href="#64-工具执行的调度" aria-hidden="true">#</a>6.4 工具执行的调度</h3>
+<p><code>packages/core/agent-loop/src/tool-calls.ts</code> 的 <code>executeToolCalls()</code>：</p>
+<ul><li><code>ctx.agents.requireInitiator()</code> 取发起 agent（主循环在 <code>withInitiator</code> 作用域里跑 <code>kick</code>，这是拿到 agent 的机制，见 <code>packages/core/agent/src/index.ts</code> 约 line 322）。</li><li>按 <code>ctx.tools.executionMode()</code> 分组：<code>parallel</code> 用有界滚动池（<code>maxParallelToolCalls</code>，默认 10），<code>exclusive</code> 串行。</li><li>结果与上下文<strong>严格按模型提交顺序</strong>提交（<code>commitReady</code> 只推进连续槽位）。</li><li>每个工具调用先 <code>appendToolCall</code>（写 <code>tool/call</code>，返回 seq 供 result 引用），完成后 <code>appendToolResult</code>（<code>tool/result</code>，<code>sourceEventSeqs: [callSeq]</code>）。</li><li>中止时对未开始的调用写合成错误结果（<code>appendSkippedToolCall</code>），让日志重放仍然有效。</li></ul>
+<h3 id="65-buildrequest请求如何被装配" class="section"><a class="anchor" href="#65-buildrequest请求如何被装配" aria-hidden="true">#</a>6.5 buildRequest：请求如何被装配</h3>
+<p><code>buildRequest()</code>（约 line 400）：</p>
+<ol><li>从会话的 <code>request/header</code> fold 恢复持久配置；</li><li>waterfall <code>agent/request</code> 允许插件替换配置；</li><li><code>llm.prepareCall</code> 解析精确模型默认（contextWindow/reasoning/maxTokens）；</li><li>生成 <code>canonicalHeader</code>，按需 append <code>request/header</code> 和 <code>request/context</code>；</li><li><code>markAgentLoopRequest(deepFreeze({...}))</code> —— 冻结后交给 llm。</li></ol>
+<h3 id="66-生命周期谁创建-agent" class="section"><a class="anchor" href="#66-生命周期谁创建-agent" aria-hidden="true">#</a>6.6 生命周期：谁创建 Agent</h3>
+<p><code>packages/core/agent-loop/src/index.ts</code> 的 <code>AgentLoop</code>（<code>ctx.agentLoop</code>，<code>inject = ['agents','sessions','llm','tools','systemPrompt']</code>）实现 <code>AgentFactory</code>。构造时：</p>
+<ul><li><code>ctx.effect(() =&gt; ctx.agents.setFactory(this))</code> 注册自己为工厂；</li><li>注册 <code>systemPrompt.variable('provider'/'model'/'cwd')</code>；</li><li>遍历声明式 <code>config.agents</code>（来自 cordis.yml）执行 create 或 resume。</li></ul>
+<p><code>create()</code> 的发布顺序（约 line 500）：<code>sessions.enter → agents.enter → sessions.announce → agents.announce → agent/session-start</code>；<code>prepare()</code> 先注册 memoized 反向拆除（<code>cancel → whenIdle → scope.dispose → detachAgent → detachSession</code>），保证拆除与装配镜像。</p>
+<blockquote>对照文档：<a href="docs/architecture.md">docs/architecture.md</a> 的 Turn flow 与 Events 两节、<a href="docs/agent-lifecycle.md">docs/agent-lifecycle.md</a>（时序图）、<a href="docs/subsystems/core.md">docs/subsystems/core.md</a>（AgentHandle 生命周期）</blockquote>
+<hr>
+<h2 id="7-核心子系统一会话日志-session一切的事实来源" class="section"><a class="anchor" href="#7-核心子系统一会话日志-session一切的事实来源" aria-hidden="true">#</a>7. 核心子系统一：会话日志 Session（一切的事实来源）</h2>
+<p>包：<code>packages/core/session/</code>（约 2900 行）。这是全仓库最重要的数据模型：<strong>会话日志是模型上下文的唯一来源</strong>，也是 fork、resume、快照、持久化、遥测的根。</p>
+<h3 id="71-数据模型sessioneventmap-与声明合并" class="section"><a class="anchor" href="#71-数据模型sessioneventmap-与声明合并" aria-hidden="true">#</a>7.1 数据模型：SessionEventMap 与声明合并</h3>
+<p><code>src/types.ts</code> 定义 <code>SessionEventMap</code> —— 一个 <strong>merge-extensible 类型映射</strong>，插件通过 TypeScript declaration merging 往里加新事件：</p>
+<div class="codeblock"><pre><code><span class="tok-kw">export</span> <span class="tok-kw">interface</span> <span class="tok-type">SessionEventMap</span> {
+  <span class="tok-str">'turn/start'</span>: { turn: <span class="tok-kw">number</span> }
+  <span class="tok-str">'turn/end'</span>: { turn: <span class="tok-kw">number</span>; reason: <span class="tok-type">TurnEndReason</span> }
+  <span class="tok-str">'step/start'</span>: { turn: <span class="tok-kw">number</span>; step: <span class="tok-kw">number</span> }
+  <span class="tok-str">'step/end'</span>: { turn: <span class="tok-kw">number</span>; step: <span class="tok-kw">number</span> }
+  <span class="tok-str">'user/message'</span>: <span class="tok-type">UserMessage</span>
+  <span class="tok-str">'assistant/chunk'</span>: { turn: <span class="tok-kw">number</span>; step: <span class="tok-kw">number</span>; chunk: <span class="tok-type">StreamChunk</span> }
+  <span class="tok-str">'assistant/message'</span>: { turn: <span class="tok-kw">number</span>; step: <span class="tok-kw">number</span>; message: <span class="tok-type">AssistantMessage</span>; usage?: <span class="tok-type">TokenUsage</span> }
+  <span class="tok-str">'tool/call'</span>: { turn: <span class="tok-kw">number</span>; step: <span class="tok-kw">number</span>; callId: <span class="tok-type">CallId</span>; name: <span class="tok-kw">string</span>; arguments: <span class="tok-kw">string</span> }
+  <span class="tok-str">'tool/result'</span>: { turn: <span class="tok-kw">number</span>; step: <span class="tok-kw">number</span>; message: <span class="tok-type">ToolResultMessage</span>; error?: ... }
+  <span class="tok-str">'request/header'</span>: { header: <span class="tok-type">EpochHeader</span>; reason: <span class="tok-type">RequestHeaderReason</span> }
+  <span class="tok-str">'request/context'</span>: <span class="tok-type">RequestContext</span>
+  <span class="tok-comment">// ...</span>
+}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<p>每个 <code>SessionEvent&lt;T&gt;</code> 是 <code>type</code> 上的 discriminated union，带 <code>seq</code>（单调连续）、<code>time</code>、<code>data</code>。<strong>只有三类消息事件</strong>（<code>'user/message' | 'assistant/message' | 'tool/result'</code>）强制带 <code>surfaceOp</code>（<code>'append'</code> 或 <code>{ op: 'replace', start, end }</code>）和 <code>sourceEventSeqs</code> —— 这就是 <code>SurfaceManager</code> 投影的基础（见 7.3）。</p>
+<p><strong>为什么新增模型可见输入必须加新事件</strong>：因为 <code>deriveMessages()</code> 只从日志投影模型历史，模型看到的一切必须能从日志重建（<code>docs/architecture.md</code> 的 "Model-visible means logged"）。</p>
+<h3 id="72-sessionappend-路径" class="section"><a class="anchor" href="#72-sessionappend-路径" aria-hidden="true">#</a>7.2 Session：append 路径</h3>
+<p><code>src/index.ts</code> 的 <code>Session</code>（约 line 470）是<strong>普通类，不是 Cordis Service</strong>——内存态由 <code>SessionStore</code>（<code>ctx.sessions</code>，Service）托管。核心契约：<code>seq = log.length</code> 连续、事件 <code>deepFreeze</code> 不可变、<code>data</code> 必须 lossless-JSON。</p>
+<p><code>append()</code>（约 line 590）关键步骤：</p>
+<ol><li><code>snapshotJsonValue(data)</code> 校验 JSON 可序列化（BigInt/函数/循环引用在源头拒绝）；</li><li><code>surfaceManager.validateNext(event)</code> 预校验 surface 转移（不突变）；</li><li><code>entry.appending</code> 守卫防重入；</li><li><code>log.push</code> 提交，post-commit 触发 <code>session/event</code>（observe-only，每个 listener 失败被独立记录，不阻塞提交）；</li><li><strong>热路径不阻塞 I/O</strong>——持久化插件订阅 <code>session/event</code> 缓冲、<code>session/flush</code>（parallel）时落盘。</li></ol>
+<h3 id="73-从日志投影模型历史derivemessages--surfacemanager" class="section"><a class="anchor" href="#73-从日志投影模型历史derivemessages--surfacemanager" aria-hidden="true">#</a>7.3 从日志投影模型历史：deriveMessages + SurfaceManager</h3>
+<p><code>deriveMessages()</code>（约 line 780）逐 node 调 <code>deriveEventMessage()</code>：</p>
+<ul><li><code>user/message</code> → 原样投影（verbatim）</li><li><code>assistant/message</code> → 投影（空 content 的仅承载 usage 的消息返回 null，不进 transcript）</li><li><code>tool/result</code> → 投影</li><li>其余（chunk、边界、log-only）→ null</li></ul>
+<p><code>SurfaceManager</code> 是<strong>增量式有序视图</strong>：<code>validateNext</code> 预校验、<code>_processDelta</code> 惰性折叠新 append。<code>foldSurface</code> 是同一 fold 的<strong>全量纯函数</strong>——外部重建器用它从磁盘日志重建出与请求完全相同的消息数组（这是快照回放的基石）。缓存按 <code>replaceGeneration</code> 失效（compaction 的 <code>replace</code> 时重建）。</p>
+<h3 id="74-运行时不变量把关系合法变成机器可查" class="section"><a class="anchor" href="#74-运行时不变量把关系合法变成机器可查" aria-hidden="true">#</a>7.4 运行时不变量（把「关系合法」变成机器可查）</h3>
+<p><code>src/invariant.ts</code> 是 companion 插件，检查：seq 严格递增、<code>turn/start</code> 必须在无打开 turn 时出现且编号连续、<code>step/start</code> 必须落在打开 turn 内、<code>assistant/*</code>/<code>tool/call</code> 必须命名当前打开的 turn/step、每个 <code>tool/result</code> 必须有前序 <code>tool/call</code>（pendingCalls 配对）。</p>
+<p><strong>这是仓库的核心方法论</strong>：重要关系不仅有文档，还有 <code>invariant</code> 伴生插件在运行时断言。你在每个包都会看到 <code>invariant.ts</code>。</p>
+<h3 id="75-sessionstore-生命周期" class="section"><a class="anchor" href="#75-sessionstore-生命周期" aria-hidden="true">#</a>7.5 SessionStore 生命周期</h3>
+<p><code>SessionStore</code>（约 line 850）：<code>prepare</code>（校验 id/cwd，返回未发布 Session）→ <code>enter</code>（装发布钩子 + 入 store，返回 detach disposer）→ <code>announce</code>（发 <code>session/created</code>，同步 throw 可回滚）。三者由 agent-loop 的创建事务合成一个 <code>ctx.effect</code> 保证顺序拆除。<code>fork</code> 只取到某个不落在打开 turn 内的边界 seq，<code>seedLength</code> 记录继承前缀。</p>
+<blockquote>对照文档：<a href="docs/subsystems/session.md">docs/subsystems/session.md</a>（SessionEventMap 全量 + deriveMessages + 生成式 Cordis API）、<a href="docs/persistence-catalog.md">docs/persistence-catalog.md</a></blockquote>
+<hr>
+<h2 id="8-核心子系统二工具系统-tools" class="section"><a class="anchor" href="#8-核心子系统二工具系统-tools" aria-hidden="true">#</a>8. 核心子系统二：工具系统 Tools</h2>
+<p>包：<code>packages/core/tools/</code>（<code>ctx.tools</code>）。职责：工具注册表 + 模式投影 + 执行管线。</p>
+<h3 id="81-注册表模型tooldefinition" class="section"><a class="anchor" href="#81-注册表模型tooldefinition" aria-hidden="true">#</a>8.1 注册表模型：ToolDefinition</h3>
+<p><code>src/index.ts:222</code> 的 <code>ToolDefinition</code> = 模型可见 schema（<code>name/description/parameters</code>）+ <strong>mandatory <code>output</code></strong>（<code>ToolOutputDefinition</code>：<code>schema</code> + 纯函数 <code>render</code>）+ <code>execute</code> + 可选 <code>timeoutMs</code>/<code>isConcurrencySafe</code>/<code>finalizeContent</code>/<code>presentCall</code>/<code>presentResult</code>。</p>
+<p><strong>核心设计</strong>：工具的「模型界面」（schema）和「UI 界面」（presentCall/presentResult）<strong>分开声明</strong>。schema 只允许 <code>name/description/parameters</code> 进入模型（<code>timeoutMs</code> 注释明确 "NEVER sent to the model"）。<code>tools.schemas()</code> 只投影白名单字段，绝不泄漏 execute/present 回调到模型——这是测试里最优先断言的行为。</p>
+<h3 id="82-注册与可见性-api" class="section"><a class="anchor" href="#82-注册与可见性-api" aria-hidden="true">#</a>8.2 注册与可见性 API</h3>
+<ul><li><code>register(definition)</code>（line 1037）：校验 schema、走 <code>this.layers.effect(...)</code> 写入作用域层，<strong>返回精确 disposer</strong>。</li><li><code>restrict(filter)</code>（line 1071）：<code>allow</code>/<code>deny</code> 全局工具掩码，要求 scoped context（<code>agent.ctx</code>），按作用域链求交——被过滤掉的工具<strong>既不出现在提示词里，也拒绝执行</strong>。</li><li><code>guard(guard)</code>（约 line 1102）：单调守卫，返回 reason 字符串即拒绝；<strong>没有 allow 结果</strong>，所以监听器顺序不能把拒绝变回允许。</li><li><code>view(scope)</code>（line 1152）：一次层遍历得到可见集合（继承面经 restriction 过滤 + scope 自己注册的 shadowing + code-mode 追加 <code>run_code</code>）。</li><li><code>schemas(scope?)</code>（line 1234）：投影到白名单。</li></ul>
+<h3 id="83-定义-dsldefinetool" class="section"><a class="anchor" href="#83-定义-dsldefinetool" aria-hidden="true">#</a>8.3 定义 DSL：defineTool</h3>
+<p><code>src/schema.ts:554</code> 的 <code>defineTool</code> 是写工具的标准入口：类型化 <code>parameters</code> 与 <code>output.schema</code> 编译成 JSON Schema；<code>execute</code> 前用 <code>validateJsonSchemaValue</code> <strong>硬校验</strong>参数（不合法抛 <code>ToolArgsError</code>）；<code>presentCall</code>/<code>presentResult</code> 是<strong>软校验 + 失败回退 generic</strong>——因为它们在旧 schema 日志重放时也会被调用，<strong>绝不能 throw</strong>。</p>
+<p>UI 渲染意图词汇在 <code>src/presentation.ts</code>：<code>ToolCallView = GenericCallView | TerminalCallView | DiffCallView</code>；<code>ToolResultView</code> 再加 Search/Read/Web。<code>DiffCallView</code> 由 <code>args</code> 推导 diffs（编辑类工具如 str-replace-editor）。</p>
+<h3 id="84-执行管线五个事件全是扩展点" class="section"><a class="anchor" href="#84-执行管线五个事件全是扩展点" aria-hidden="true">#</a>8.4 执行管线（五个事件，全是扩展点）</h3>
+<p>事件声明在 <code>index.ts:150-207</code>，全部是作用域过滤派发：</p>
+<table><thead><tr><th>事件</th><th>模式</th><th>作用</th><th>调用点</th></tr></thead><tbody><tr><td><code>tools/pre-execute</code></td><td>waterfall</td><td>策略：allow/deny/ask</td><td><code>index.ts:1476</code></td></tr><tr><td><code>tools/execute</code></td><td>waterfall</td><td>around-dispatch（超时/重试），<code>next()</code> 到工具体</td><td><code>index.ts:1574</code></td></tr><tr><td><code>tools/post-execute</code></td><td>waterfall</td><td>accept（可换 content/value）/ block（纠错反馈）</td><td><code>index.ts:1744</code></td></tr><tr><td><code>tools/result</code></td><td>emit</td><td>观察最终结果（frozen 只读）</td><td><code>index.ts:1666</code></td></tr><tr><td><code>tools/change</code></td><td>emit</td><td>注册表拓扑变化通知</td><td><code>index.ts:813</code></td></tr></tbody></table>
+<p>完整流水线（<code>prepareExecution</code> → <code>dispatchScheduledExecution</code> → <code>finalizeScheduledExecution</code> → <code>finishScheduledExecution</code>）：</p>
+<div class="codeblock"><pre><code>createExecution: 参数 lossless-JSON 快照 + deepFreeze
+  ├─ 未知工具 → final-result(UNKNOWN_TOOL)
+prepareExecution:
+  tools/pre-execute waterfall → {allow|deny|ask}
+    ask → ctx.get('approval') 审批接缝（无则降级 deny）
+  guardReason → deny
+dispatchScheduledExecution:
+  tools/execute waterfall → 默认 dispatchToolBody:
+     工具体 execute(args, exec) → createSuccessResult（校验 output.schema）
+     失败 → toolErrorResult；signal 中断 → toolAbortedResult
+postExecute:
+  tools/post-execute waterfall → PostToolDecision
+     block → isError 反馈；accept+value → 替换结果重校验
+finishScheduledExecution:
+  materializeFinalResult（lossless-JSON + freeze）
+  applyFinalContent（finalizeContent 回调）
+  notifyResult → tools/result (emit)</code></pre><button class="copy" type="button" title="复制代码">复制</button></div>
+<p>要点：<strong>工具体失败仍走 post-execute</strong>（结果归一化），管线失败才直接 final；<code>tools/execute</code> 包装器可替换 <code>exec.signal</code> 但与调用者信号 fusion，取消从不 abandon 已启动的 promise，等 quiescence 再标 <code>ABORTED</code>。</p>
+<blockquote>对照文档：<a href="docs/subsystems/tools.md">docs/subsystems/tools.md</a>、<a href="docs/tool-catalog.md">docs/tool-catalog.md</a>（生成式工具目录）、<a href="docs/tool-execution-pipeline.md">docs/tool-execution-pipeline.md</a></blockquote>
+<hr>
+<h2 id="9-核心子系统三提示词组装-system-prompt" class="section"><a class="anchor" href="#9-核心子系统三提示词组装-system-prompt" aria-hidden="true">#</a>9. 核心子系统三：提示词组装 System Prompt</h2>
+<p>包：<code>packages/core/system-prompt/</code>（<code>ctx.systemPrompt</code>）。职责：把「分节文本 + 动态上下文 + 工具 schema + 变量」组装成模型看到的 system 消息。</p>
+<h3 id="91-四个注册面systemprompt-类srcindexts338" class="section"><a class="anchor" href="#91-四个注册面systemprompt-类srcindexts338" aria-hidden="true">#</a>9.1 四个注册面（<code>SystemPrompt</code> 类，<code>src/index.ts:338</code>）</h3>
+<ul><li><code>section({name, order, text, complete?})</code>（line 381）：按 <code>order</code> 升序拼接；约定 <code>-100</code>=harness 身份、<code>0</code>=persona、工具指导用 100–199；<code>complete: true</code> 表示"本分节就是整个系统提示词"（多个生效 complete 则 fail loud）。<strong>scoped section 遮蔽同名 global</strong>。</li><li><code>context({name, order, text})</code>（line 398）：动态上下文快照，渲染成 user-role 快照进模型历史。</li><li><code>tools(provider)</code>（line 430）：工具 schema 提供者；<code>ctx.tools</code> 构造时通过它把自己接进来。</li><li><code>variable(name, provider)</code>（line 446）：<code>{{name}}</code> 插值变量，名字必须 <code>[a-z][a-z0-9_]*</code>。</li></ul>
+<h3 id="92-assemble组装算法line-467" class="section"><a class="anchor" href="#92-assemble组装算法line-467" aria-hidden="true">#</a>9.2 assemble：组装算法（line 467）</h3>
+<ol><li>合并 global + 作用域链的 sections/contexts（最近层遮蔽），变量同名前近胜出；</li><li>遍历所有 tool provider，收集 <code>ToolSchema</code>（<code>structuredClone</code> 分离参数）；</li><li><code>orderTools</code>：按配置的 <code>toolOrder</code> 排序，未列出工具字典序插入 <code>&lt;unlisted-tools&gt;</code> 标记处；</li><li>构造 <code>PromptAssembly {sections, contexts, tools, variables}</code>；</li><li><strong><code>system-prompt/assemble</code> waterfall</strong>（line 514）：专家层可改写整个 assembly，返回值权威；若存在 complete section 则之后还原为该 section 独占。</li></ol>
+<h3 id="93-渲染" class="section"><a class="anchor" href="#93-渲染" aria-hidden="true">#</a>9.3 渲染</h3>
+<ul><li><code>renderPrompt(assembly)</code>（line 212）：插值 <code>{{var}}</code>（未知/未定义/畸形引用 throw）、丢弃空 section、空行拼接 → system 文本。</li><li><code>renderContextSnapshot</code> / <code>joinContextSections</code>：动态上下文渲染为 "Current runtime context. This snapshot supersedes earlier…" 开头的前缀。</li><li>安全细节：<code>{{var}}</code> 解析用 <code>Object.hasOwn</code> 防 Object.prototype 穿透；替换值不再二次扫描（防注入嵌套变量）。</li></ul>
+<p><strong>阅读提示</strong>：agent-loop 的 <code>buildRequest</code> 里调用 <code>ctx.systemPrompt.assemble()</code>，其结果 <code>PromptAssembly</code> 一路传给 llm；<code>system-prompt/assemble</code> 是你想整体改写模型输入时的挂点。</p>
+<blockquote>对照文档：<a href="docs/subsystems/core.md">docs/subsystems/core.md</a>（system-prompt 部分）、<a href="docs/config-catalog.md">docs/config-catalog.md</a>（<code>toolOrder</code> 等配置）</blockquote>
+<hr>
+<h2 id="10-核心子系统四llm-适配层" class="section"><a class="anchor" href="#10-核心子系统四llm-适配层" aria-hidden="true">#</a>10. 核心子系统四：LLM 适配层</h2>
+<p>包：<code>packages/llm/llm</code>（<code>ctx.llm</code>）。职责：消息/块词汇、适配器注册表、流式调用、chunk→消息组装。<strong>这是"换模型供应商只改配置"的关键</strong>。</p>
+<h3 id="101-词汇srctypests--messagets" class="section"><a class="anchor" href="#101-词汇srctypests--messagets" aria-hidden="true">#</a>10.1 词汇（<code>src/types.ts</code> / <code>message.ts</code>）</h3>
+<ul><li><code>Message</code>：<code>{id, role, content: ContentBlock[], source}</code>，<strong>不可变</strong>（<code>createMessage</code> 走 <code>deepFreeze(structuredClone)</code>）。<code>source</code> 是 merge-extensible 的 <code>MessageSource</code>（user/plugin/model/tool）。</li><li><code>ContentBlockMap</code>（types.ts:79）：<code>text/reasoning/image/tool-call/tool-result</code>，merge-extensible（新增核心块必须带 adapter/UI/compaction 支持）。<code>tool-call.arguments</code> 是<strong>原始 JSON 字符串</strong>。</li><li><code>StreamChunk</code>（types.ts:233）：adapter 产出的 raw 流协议 <code>block-start / text-delta / reasoning-delta / tool-call-delta / block-end / usage / finish</code>。</li><li><code>GenerateOptions</code>（types.ts:268）：provider/model/reasoningEffort/messages/system/tools/temperature/maxTokens/stop/signal/sessionId/purpose。</li><li><code>LlmCallConfig</code>（call-config.ts:28）：provider/model/reasoningEffort/temperature/maxTokens/stop；<code>callConfigEquals</code> 字段级比较决定是否值得记 header 快照。</li></ul>
+<h3 id="102-llmruntime-服务srcindexts284" class="section"><a class="anchor" href="#102-llmruntime-服务srcindexts284" aria-hidden="true">#</a>10.2 LlmRuntime 服务（<code>src/index.ts:284</code>）</h3>
+<ul><li><code>registerAdapter(providers, adapter)</code>（line 338）：provider 路由 → adapter 实例，全有或全无（重复路由抛 <code>DUPLICATE_ADAPTER</code>）；注册即 <code>ctx.effect</code>，返回 handle 有 <code>replace()</code> 原子换路由（HMR/设置热更用）。</li><li><code>prepareCall(config)</code>（line 779）：resolve exact-model 能力（contextWindow/reasoning/maxTokens 默认），冻结出 <code>PreparedLlmCall {config, retryPolicy, adapterDefaults, stream}</code>；<code>stream</code> 一次性（重复派发抛 <code>INVALID_PREPARED_CALL</code>）。</li><li><code>stream(options)</code>（line 913）→ <code>streamWithRegistration</code>：<code>this.ctx.waterfall(this, 'llm/stream', options, () =&gt; this.adapterStream(...))</code> —— <strong><code>llm/stream</code> 是每次流式调用的 waterfall</strong>（重试/回放/路由挂点）。</li><li><code>LlmAdapter</code> 抽象类（line 180）：唯一必需方法是 <code>abstract stream(options): AsyncIterable&lt;StreamChunk&gt;</code>；另有 <code>providerInfo/providerRetryPolicy/listModels/resolveModel</code> 元数据钩子。</li></ul>
+<h3 id="103-blockassembler唯一权威的-chunk消息组装算法" class="section"><a class="anchor" href="#103-blockassembler唯一权威的-chunk消息组装算法" aria-hidden="true">#</a>10.3 BlockAssembler：唯一权威的 chunk→消息组装算法</h3>
+<p><code>src/assembler.ts:47</code>：<code>push(chunk)</code> 累积 partial（容忍 delta-only 协议；<code>block-end</code> 之后的杂散 delta 忽略防内存/损坏）；<strong><code>max-tokens</code> 截断时丢弃未完成 tool-call 块</strong>（避免执行不安全调用）。loop 边喂 chunk 边写原始日志保回放保真。</p>
+<h3 id="104-deepseek-adapter-案例" class="section"><a class="anchor" href="#104-deepseek-adapter-案例" aria-hidden="true">#</a>10.4 DeepSeek adapter 案例</h3>
+<p><code>packages/llm/llm-deepseek</code>：<code>apply(ctx, config)</code> 里 <code>registerAdapter(['deepseek-official'], adapter)</code>；连接事实（baseURL/key/thinking/effort）<strong>每次请求动态 resolve</strong>（settings 热更即达下一请求），只有 retryPolicy 注册时捕获、用 <code>replace()</code> 原子刷新。<code>DeepSeekAdapter.stream</code>（adapter.ts:185）：一次 resolve connection+apiKey（防错配）；<code>AbortSignal.any</code> 融合 caller signal 与 idle watchdog；错误映射稳定 code（AUTH/QUOTA/RATE_LIMIT/CONTEXT_WINDOW_EXCEEDED…）。</p>
+<p><strong>换 provider</strong>：cordis.yml 里把 <code>llm-deepseek</code> 那行的 <code>name</code> 换成 <code>@deepseek-ai/dsh-llm-pi-ai</code>（另一家 provider 的 adapter）即可，loop、工具、提示词全都不动。</p>
+<blockquote>对照文档：<a href="docs/subsystems/llm-streaming.md">docs/subsystems/llm-streaming.md</a>、<a href="docs/cookbook/adding-an-llm-adapter.md">docs/cookbook/adding-an-llm-adapter.md</a>（如何加新 adapter）</blockquote>
+<hr>
+<h2 id="11-横切机制作用域-scope-与-per-agent-注册" class="section"><a class="anchor" href="#11-横切机制作用域-scope-与-per-agent-注册" aria-hidden="true">#</a>11. 横切机制：作用域 Scope 与 per-agent 注册</h2>
+<p>包：<code>packages/core/scope/</code>。这是理解「<strong>per-agent 注册</strong>」和「工具/提示词/事件如何做到按 agent 隔离」的关键。</p>
+<h3 id="111-核心概念见-docsglossarymd-的-agent-scope-一组" class="section"><a class="anchor" href="#111-核心概念见-docsglossarymd-的-agent-scope-一组" aria-hidden="true">#</a>11.1 核心概念（见 docs/glossary.md 的 agent-scope 一组）</h3>
+<ul><li><strong>scope key</strong>：不透明身份，按对象身份比较。</li><li><strong>scope</strong>：一个贡献（工具、提示词分节、变量、限制、监听器）要么 global（所有 agent 可见），要么 scoped（归属恰好一个 scope key）。</li><li><strong>agent.ctx</strong>：agent 的 scoped context；通过它的注册同时获得「仅该 agent 可见」+「该 agent 生命周期」两个事实。</li><li><strong>shadowing</strong>：最具体者胜——scoped 工具/分节/变量替换同名 global，仅对该 scope 生效。这是 per-agent persona 和 per-agent 工具变体的机制。</li><li><strong>restriction</strong>（<code>tools.restrict</code>）：过滤 GLOBAL 工具集为一个 scope（交集）；被滤掉的工具从提示词消失且拒绝执行，与不存在的工具无法区分。</li><li><strong>lineage</strong>：父子关系作为数据携带（<code>parentSession</code>、<code>delegationDepth</code>），<strong>不影响可见性</strong>。</li></ul>
+<h3 id="112-createscope-与-scopetarget" class="section"><a class="anchor" href="#112-createscope-与-scopetarget" aria-hidden="true">#</a>11.2 createScope 与 scopeTarget</h3>
+<p><code>src/index.ts</code>：</p>
+<ul><li><code>createScope(ctx, key, options)</code>（line 137）：<code>ctx.plugin(scope)</code> 挂一个 fiber，<code>fiber.ctx.extend({ [kScope]: key })</code> 打标签，返回 <code>{ ctx, rawDispose, dispose }</code>。</li><li><code>scopeOf(ctx)</code>（line 154）：读最近继承的 scope 标签。</li><li>父子链：<code>bindScopeParent</code> 用 <code>scopeParents</code> WeakMap 建链（带 cycle check），<code>scopeChainOf</code> 返回 <code>[key, parent, ...]</code>。<strong>一条关系驱动两个方向</strong>：注册视图<strong>向下继承</strong>（child 看到 ancestor 的 layer），事件接纳<strong>向上扩展</strong>（ancestor listener 收到 descendant 事件）。</li><li><code>scopeTarget(base, key)</code>（line 170）——routing-only carrier：过滤时，无标签 listener 全局放行；标签匹配 key 或其祖先则放行；<strong>标签在 key 之下则排除</strong>（事件只向上流，绝不向下）。</li></ul>
+<h3 id="113-scopedlayersstorets" class="section"><a class="anchor" href="#113-scopedlayersstorets" aria-hidden="true">#</a>11.3 ScopedLayers（<code>store.ts</code>）</h3>
+<p><code>NamedEntries</code>（具名、重复报错、insert 返回幂等 undo）+ <code>AnonymousEntries</code>（匿名独立身份，restriction 用）+ <code>merge</code>（global entries + scope chain shadows 按名字覆盖，nearest wins）+ <code>effect</code>（<code>ctx.effect</code> 绑定 scope，undo 后空 layer 回收）。</p>
+<h3 id="114-在-agent-层的运用" class="section"><a class="anchor" href="#114-在-agent-层的运用" aria-hidden="true">#</a>11.4 在 agent 层的运用</h3>
+<ul><li><code>packages/core/agent/src/dispatch.ts</code>：<code>agentCarrier(agent)</code> = <code>scopeTarget(agent, agent)</code>——<strong>harness 约定：live agent 本身就是它自己 scope 的 key</strong>。<code>agentEvents()</code> 是 fused dispatcher：subject 注入 payload、carrier 作为 <code>thisArg</code>，构造一次在 agent 构造函数里复用（热路径零分配）。</li><li><code>tools.register</code> 经 <code>this.layers.effect(this.ctx, ...)</code>，scope 来自 ctx。</li><li><code>assembleContextFor</code> 同时携带 agent + scope，agent-scoped 的 prompt/tool 贡献不漏。</li></ul>
+<blockquote>对照文档：<a href="docs/subsystems/scope.md">docs/subsystems/scope.md</a>、<a href="docs/subsystems/core.md">docs/subsystems/core.md</a> 的 scope 相关小节、<a href="docs/glossary.md">docs/glossary.md</a> 的 agent-scope 一组</blockquote>
+<hr>
+<h2 id="12-读透一个能力接缝shell-完整案例" class="section"><a class="anchor" href="#12-读透一个能力接缝shell-完整案例" aria-hidden="true">#</a>12. 读透一个能力接缝：shell 完整案例</h2>
+<p><strong>capability seam（能力接缝）</strong> 是 <code>packages/shell</code> 的规范案例，也是本教程的"毕业项目"——读完这一章，你应该能自己读通仓库里任何能力包（fs、web、subagent、workflow、terminal…）。</p>
+<h3 id="121-seam-三角" class="section"><a class="anchor" href="#121-seam-三角" aria-hidden="true">#</a>12.1 Seam 三角</h3>
+<table><thead><tr><th>角色</th><th>包</th><th>承担者</th></tr></thead><tbody><tr><td><strong>Service Definition</strong>（定义接口）</td><td><code>packages/shell/shell</code></td><td>抽象类 <code>ShellExecutor</code> 拥有 <code>ctx.shell</code></td></tr><tr><td><strong>Service Provider</strong>（实现）</td><td><code>bash-local</code> / <code>bash-sandbox</code> / <code>pwsh-local</code> / <code>pwsh-sandbox</code></td><td>各自的 Executor 类注册为 <code>ctx.shell</code></td></tr><tr><td><strong>Consumer</strong>（暴露给模型）</td><td><code>tool-bash</code> / <code>tool-bash-persistent</code> / <code>tool-pwsh</code></td><td>把能力注册成模型工具 <code>bash</code></td></tr></tbody></table>
+<p><strong>换一个 Provider 就改变整个产品的命令执行行为，Consumer 层一行不改</strong>——这就是"一个 seam 换掉整个产品"。</p>
+<h3 id="122-service-definitionpackagesshellshellsrcindexts" class="section"><a class="anchor" href="#122-service-definitionpackagesshellshellsrcindexts" aria-hidden="true">#</a>12.2 Service Definition（<code>packages/shell/shell/src/index.ts</code>）</h3>
+<ul><li><code>declare module '@deepseek-ai/cordis'</code> 扩展 <code>Context.shell</code>（line 40）。</li><li><code>export abstract class ShellExecutor extends Service</code>，构造器 <code>super(ctx, 'shell')</code>（line 65-67）。<strong>文档明确：一个 context 只能有一个实现，加载第二个抛 duplicate-service</strong>。</li><li>三个抽象方法定义契约（line 85-100）：<ul><li><code>resolve(request): ShellExecSpec</code> —— request→spec 的显式默认化步骤（"Explicit &gt; implicit at package boundaries"）；调用方必须先 resolve 再执行。</li><li><code>run(spec): Promise&lt;ShellRunResult&gt;</code> —— 前台执行；<strong>只对基础设施失败 reject</strong>，非零退出/超时/中止都以带原因的 result resolve。</li><li><code>start(spec): ShellProcess</code> —— 后台立即返回句柄，<code>done</code> 在进程关闭时 settle，永不 reject。</li></ul></li><li><code>SHELL_SETTINGS_NAMESPACE</code> 由 <strong>capability 而非某个 provider</strong> 拥有：provider 共享同一命名空间，跨平台切换时 settings 文档仍能解析。</li></ul>
+<h3 id="123-providerpackagesshellbash-localsrcindexts" class="section"><a class="anchor" href="#123-providerpackagesshellbash-localsrcindexts" aria-hidden="true">#</a>12.3 Provider（<code>packages/shell/bash-local/src/index.ts</code>）</h3>
+<p><code>LocalBashExecutor extends ShellExecutor</code>（line 102）：</p>
+<div class="codeblock"><pre><code><span class="tok-kw">static</span> inject = [<span class="tok-str">'subprocess'</span>]              <span class="tok-comment">// 声明依赖，等待 ctx.subprocess 存在</span>
+<span class="tok-kw">static</span> <span class="tok-type">Config</span>: z&lt;<span class="tok-type">Config</span>&gt; = z.<span class="tok-kw">object</span>({...})  <span class="tok-comment">// schemastery schema，提供默认值</span></code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<ul><li>配置（<code>cwd</code>/<code>timeoutMs</code>/<code>maxOutputBytes</code> 等）全部可选 + <code>static Config</code> 默认值，且经 <code>assertServiceableBashConfig</code> 校验——<strong>配置错误在装载时响亮失败</strong>。</li><li><code>resolve</code>（line 146）拥有默认化职责：填 workdir、clamp timeout（默认值+上限）、stdout 预算；<code>sandboxPolicy</code> 原样透传。</li><li><code>run → runArgv</code>（line 211-240）通过 <code>ctx.subprocess</code> 真正执行：<code>using d = deadline(spec.signal, spec.timeoutMs, 'BASH_TIMEOUT')</code> 合并超时与取消；进程组管理、输出收集/溢出、SIGTERM→SIGKILL 升级都是 <code>ctx.subprocess</code> 的能力。</li><li><code>ENV_OVERRIDES</code>（line 45）：<code>NO_COLOR</code>/<code>TERM=dumb</code>/<code>PAGER=cat</code> 等模型友好环境。</li></ul>
+<h3 id="124-sandbox-变体继承--只替换-argv-外层" class="section"><a class="anchor" href="#124-sandbox-变体继承--只替换-argv-外层" aria-hidden="true">#</a>12.4 Sandbox 变体：继承 + 只替换 argv 外层</h3>
+<p><code>packages/shell/bash-sandbox/src/index.ts</code>：<code>SandboxBashExecutor extends LocalBashExecutor</code>——<strong>继承本地执行机制，只替换 argv 外层包装</strong>：</p>
+<div class="codeblock"><pre><code><span class="tok-kw">static</span> <span class="tok-kw">override</span> inject = [<span class="tok-str">'subprocess'</span>, <span class="tok-str">'sandbox'</span>, <span class="tok-str">'sandboxPolicy'</span>]
+<span class="tok-kw">override</span> resolve(...) {
+  <span class="tok-kw">return</span> { ...<span class="tok-kw">super</span>.resolve(request), sandboxPolicy: request.sandboxPolicy ?? <span class="tok-kw">this</span>.ctx.sandboxPolicy.resolve() }
+}
+<span class="tok-kw">override</span> <span class="tok-kw">async</span> run(spec) {
+  <span class="tok-kw">const</span> confined = <span class="tok-kw">this</span>.ctx.sandbox.confine(...)
+  <span class="tok-kw">const</span> result = <span class="tok-kw">await</span> <span class="tok-kw">this</span>.runArgv(spec, confined.argv)
+  <span class="tok-comment">// ...classifyDenial / classifyRunnerFailure</span>
+}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<p>沙箱默认模式归 <code>ctx.sandboxPolicy</code>（Provider 不拥有），实际隔离由 <code>ctx.sandbox</code> 提供。</p>
+<h3 id="125-consumerpackagesshelltool-bashsrcindexts" class="section"><a class="anchor" href="#125-consumerpackagesshelltool-bashsrcindexts" aria-hidden="true">#</a>12.5 Consumer（<code>packages/shell/tool-bash/src/index.ts</code>）</h3>
+<p><code>inject = ['tools', 'shell', 'systemPrompt', 'shellEnv']</code>（line 40），<code>apply(ctx, config)</code>（line 190）：</p>
+<ul><li><strong>提示词段</strong>（line 236）：跨调用指导放提示词而非单次 schema——<code>ctx.systemPrompt.section({ name: 'tool:bash', order: 105, text: 'Check the [exit code: N] marker...' })</code>。</li><li><strong>工具注册</strong>（line 242）：<code>ctx.tools.register(defineTool({ name: 'bash', parameters: {...}, output: { schema, render }, async execute, presentCall, presentResult }))</code>。</li><li><strong>execute</strong>（line 330）：<code>validateBashArgs</code> → 沙箱模式则 <code>approveBashEscalation</code>（经 <code>ctx.approval</code>）→ <code>ctx.shellEnv.collect(exec)</code> → 构造 request → 后台走 <code>ctx.jobs.start</code> + <code>ctx.shell.start</code>，前台走 <code>ctx.shell.run(ctx.shell.resolve(...))</code>。</li><li><strong>UI 渲染意图 upfront</strong>：<code>presentCall: presentBashCall</code>（前台 terminal 卡片 / 后台 generic 卡片）、<code>presentResult</code>（退出码变 exit pill）。</li></ul>
+<h3 id="126-一次-bash-调用的数据流串起全文" class="section"><a class="anchor" href="#126-一次-bash-调用的数据流串起全文" aria-hidden="true">#</a>12.6 一次 bash 调用的数据流（串起全文）</h3>
+<div class="codeblock"><pre><code>model → 工具 "bash" args
+  → validateBashArgs
+  → (沙箱模式) approveBashEscalation 经 ctx.approval
+  → 构造 ShellExecRequest { command, workdir?, timeoutMs?, dshEnv, sandboxPolicy? }
+  → ctx.shell.resolve(request)      // Provider 默认化：cwd / timeout 上限 / 默认沙箱策略
+  → ctx.shell.run(spec)             // 或后台: ctx.jobs.start + ctx.shell.start
+      → Provider runArgv → ctx.subprocess.spawn → deadline 合并超时/取消 → 收集/溢出
+  → ShellRunResult { exitCode, timedOut, aborted, stdout, stderr, sandbox? }
+  → canonicalBashResult → output.render / presentResult → tool/result 事件入日志</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">text</span></div>
+<h3 id="127-把案例推广到其他-seam" class="section"><a class="anchor" href="#127-把案例推广到其他-seam" aria-hidden="true">#</a>12.7 把案例推广到其他 seam</h3>
+<p>读完 shell，去对照读这些（机制完全同构）：</p>
+<ul><li><code>packages/fs/</code>：<code>fs</code>（Definition：<code>FileSystem</code> 抽象类）+ <code>fs-local</code>/<code>fs-sandbox</code>（Providers）+ <code>tool-fs</code>（Consumer），另有 <code>fs/*</code> 事件挂策略。</li><li><code>packages/subagent/</code>：Service Definition + 多个 provider（spawn/fork/…）+ <code>tool-subagent</code>（Consumer）。</li><li><code>packages/web/</code>：<code>web</code>（WebRuntime 定义）+ search/fetch providers + <code>tool-web</code>。</li></ul>
+<blockquote>对照文档：<a href="docs/capability-seams.md">docs/capability-seams.md</a>、<a href="docs/subsystems/shell.md">docs/subsystems/shell.md</a>、<a href="docs/glossary.md">docs/glossary.md</a> 的 capability-seam 词条</blockquote>
+<hr>
+<h2 id="13-事件与可观测性dispatch-模式与三个事件域" class="section"><a class="anchor" href="#13-事件与可观测性dispatch-模式与三个事件域" aria-hidden="true">#</a>13. 事件与可观测性：dispatch 模式与三个事件域</h2>
+<p>理解事件，就是理解这个仓库的"操作系统调用"。</p>
+<h3 id="131-三个事件域docsarchitecturemd-的-events-一节" class="section"><a class="anchor" href="#131-三个事件域docsarchitecturemd-的-events-一节" aria-hidden="true">#</a>13.1 三个事件域（docs/architecture.md 的 Events 一节）</h3>
+<p>事件是扩展点，选对域是大多数改动的第一步：</p>
+<ul><li><strong>Session events</strong>：落盘的持久事实，通过 <code>session/event</code> 广播。需要存活于重启的事实用它。</li><li><strong>Agent events</strong>（<code>agent/*</code>）：携带 live <code>Agent</code>：inbox、step、status、request、validation、continuation。用于观察/拦截进行中的工作。</li><li><strong>Capability events</strong>：给接缝挂策略与适配器（<code>fs/*</code>、<code>tools/*</code>、<code>telemetry/*</code>），不 import loop。</li></ul>
+<h3 id="132-四个-dispatch-模式复习" class="section"><a class="anchor" href="#132-四个-dispatch-模式复习" aria-hidden="true">#</a>13.2 四个 dispatch 模式（复习）</h3>
+<table><thead><tr><th>模式</th><th>方法</th><th>等待?</th><th>顺序</th><th>有返回值?</th></tr></thead><tbody><tr><td><code>emit</code></td><td><code>ctx.emit</code></td><td>否</td><td>注册顺序</td><td>否</td></tr><tr><td><code>waterfall</code></td><td><code>ctx.waterfall</code></td><td>否</td><td>注册顺序</td><td>是</td></tr><tr><td><code>parallel</code></td><td><code>ctx.parallel</code></td><td>是</td><td>并发</td><td>否</td></tr><tr><td><code>serial</code></td><td><code>ctx.serial</code></td><td>是</td><td>注册顺序</td><td>是</td></tr></tbody></table>
+<p>关键规则：<strong>waterfall 监听器必须调 <code>next()</code> 才能委派</strong>，不调就短路（单决策事件这是设计）；<code>agent/pre-step</code>、<code>agent/request</code>、<code>llm/stream</code>、三个 <code>tools/*</code> 都是 waterfall；<code>agent/turn-stopping</code> 是 serial 且无 <code>next()</code>。事件声明的 <code>@mode</code> 标签让生成目录可以检查声明与派发点一致。</p>
+<h3 id="133-怎么读一个事件的三要素" class="section"><a class="anchor" href="#133-怎么读一个事件的三要素" aria-hidden="true">#</a>13.3 怎么读一个事件的三要素</h3>
+<p>找一处事件派发（如 <code>this.dispatch.waterfall('agent/pre-step', ...)</code>），然后问三个问题：</p>
+<ol><li><strong>声明在哪</strong>：<code>AgentEventMap</code> / <code>SessionEventMap</code> / <code>ToolRuntimeEventMap</code> 等 merge-extensible map 里。</li><li><strong>什么模式</strong>：<code>@mode waterfall</code> 等 JSDoc 标签。</li><li><strong>谁消费</strong>：<code>docs/event-producer-consumer.md</code> 列出每个事件的 producer/consumer；<code>docs/subsystems/</code> 各页也有生成式 Cordis API 区。</li></ol>
+<h3 id="134-观察-vs-拦截的取舍" class="section"><a class="anchor" href="#134-观察-vs-拦截的取舍" aria-hidden="true">#</a>13.4 观察 vs 拦截的取舍</h3>
+<ul><li>观察：用 <code>emit</code> 事件（<code>tools/result</code>、<code>agent/status</code>、<code>session/event</code>）。</li><li>改写/拦截：用 waterfall（<code>agent/pre-step</code> 改写输入、<code>tools/pre-execute</code> 策略、<code>llm/stream</code> 重试）。</li><li>按序决策：用 serial（<code>agent/turn-stopping</code> 叫停）。</li></ul>
+<p><strong>阅读技巧</strong>：想知道某行为能否被插件拦截，就在代码里搜 <code>waterfall(</code>；想知道某事实是否可观察，搜 <code>emit(</code>。</p>
+<blockquote>对照文档：<a href="docs/event-producer-consumer.md">docs/event-producer-consumer.md</a>、<a href="docs/cordis-primer.md">docs/cordis-primer.md</a> 的 Dispatch Modes 与 Waterfall Semantics、<a href="docs/subsystems/">docs/subsystems/</a> 各页的生成式 Cordis API</blockquote>
+<hr>
+<h2 id="14-持久化快照与回放" class="section"><a class="anchor" href="#14-持久化快照与回放" aria-hidden="true">#</a>14. 持久化、快照与回放</h2>
+<h3 id="141-会话日志落盘" class="section"><a class="anchor" href="#141-会话日志落盘" aria-hidden="true">#</a>14.1 会话日志落盘</h3>
+<p>session 热路径<strong>不阻塞 I/O</strong>（第 7 章）：持久化插件订阅 <code>session/event</code> 缓冲，<code>session/flush</code>（parallel）时落盘。默认实现 <code>packages/session/session-persistence-jsonl</code>：把事件写成 JSONL（可 zstd 压缩，<code>.jsonl.zstd</code>），root 由配置指定。</p>
+<h3 id="142-derivemessages-与回放" class="section"><a class="anchor" href="#142-derivemessages-与回放" aria-hidden="true">#</a>14.2 deriveMessages 与回放</h3>
+<p>回放的原理在 session 内部：<code>foldSurface</code> 是<strong>纯函数</strong>——给定日志节点序列，重建出与线上完全相同的消息数组。所以快照回放、fork、resume、遥测都从这一条流派生。</p>
+<h3 id="143-fork-与-compaction" class="section"><a class="anchor" href="#143-fork-与-compaction" aria-hidden="true">#</a>14.3 Fork 与 compaction</h3>
+<ul><li><strong>fork</strong>：<code>ctx.sessions.fork(source, boundary?, childSessionId?)</code>，只取到某个不落在打开 turn 内的边界 seq，<code>seedLength</code> 记录继承前缀。</li><li><strong>compaction</strong>：会话太长时，<code>dsh-compaction-basic</code> 把旧范围折叠成摘要（surfaceOp <code>replace</code> 遮蔽旧节点），<code>compaction/*</code> 事件记录全过程。<code>retainRatio</code>/<code>thresholdRatio</code>/<code>maxTokens</code> 都是配置字段（见 examples/headless-agent/cordis.yml）。</li></ul>
+<h3 id="144-快照keyless-回放" class="section"><a class="anchor" href="#144-快照keyless-回放" aria-hidden="true">#</a>14.4 快照（keyless 回放）</h3>
+<p>快照测试是"无 key 也能验证模型可见行为"的手段：录制真实模型响应为 fixture，之后 keyless 重放并 diff 归一化输出（第 15 章详述）。fixture 布局在 <code>examples/headless-agent/tests/snapshots/&lt;scenario&gt;/</code>：<code>session.jsonl</code>（回放脚本）+ <code>stream-json.expected.jsonl</code>（期望输出）+ <code>input.json</code>（场景 prompt）。</p>
+<blockquote>对照文档：<a href="docs/persistence-catalog.md">docs/persistence-catalog.md</a>、<a href="docs/subsystems/session.md">docs/subsystems/session.md</a>、<a href="docs/subsystems/compaction.md">docs/subsystems/compaction.md</a>、<a href="docs/testing.md">docs/testing.md</a></blockquote>
+<hr>
+<h2 id="15-测试体系与-examples如何验证你的理解" class="section"><a class="anchor" href="#15-测试体系与-examples如何验证你的理解" aria-hidden="true">#</a>15. 测试体系与 examples：如何验证你的理解</h2>
+<p>读源码的最终检验是"改得动、测得过"。这一章教你用仓库自己的测试体系验证理解。</p>
+<h3 id="151-四层测试docstestingmd" class="section"><a class="anchor" href="#151-四层测试docstestingmd" aria-hidden="true">#</a>15.1 四层测试（docs/testing.md）</h3>
+<table><thead><tr><th>层</th><th>命令</th><th>需要 key?</th><th>作用</th></tr></thead><tbody><tr><td>unit</td><td><code>pnpm test</code>（= <code>vitest run</code>）</td><td>否</td><td>纯内存单测，包级</td></tr><tr><td>coverage 门禁</td><td><code>pnpm test:coverage</code></td><td>否</td><td><strong>每文件 100%</strong>，是 CI 门禁</td></tr><tr><td>real-API e2e</td><td><code>pnpm test:e2e</code>（<code>*.e2e.ts</code>）</td><td>有则跑，无则自跳</td><td>真实模型改外部世界</td></tr><tr><td>snapshot</td><td><code>pnpm test:snapshot</code></td><td>否（replay 模式）</td><td>keyless 回放 diff</td></tr><tr><td>web browser</td><td><code>pnpm test:web</code></td><td>否</td><td>Chromium 浏览器快照</td></tr></tbody></table>
+<p>原则：<strong>优先真实实现而非 mock</strong>——只 mock 昂贵/不确定边界（LLM/网络/时钟），下游全真实。</p>
+<h3 id="152-三个-vitest-配置的职责" class="section"><a class="anchor" href="#152-三个-vitest-配置的职责" aria-hidden="true">#</a>15.2 三个 vitest 配置的职责</h3>
+<ul><li><code>vitest.config.ts</code>：unit + coverage。两个 projects（<code>thread-safe</code> / <code>process-bound</code>，后者用 <code>pool: 'forks'</code>）。setup 注入全局 invariant 服务。coverage <code>perFile: true</code> 每文件 100%。</li><li><code>vitest.e2e.config.ts</code>：<code>*.e2e.ts</code>，每个套件 <code>describe.skipIf(!hasKey)</code> 自跳。</li><li><code>vitest.snapshot.config.ts</code>：<code>DSH_SNAPSHOT</code> 三模式——<code>replay</code>（默认，keyless）回放录制响应；<code>record</code>（唯一读 key 的模式，调真实 API 更新 fixtures）；<code>refresh</code>（keyless 重放并更新 expected）。</li></ul>
+<h3 id="153-一个包的单测长什么样" class="section"><a class="anchor" href="#153-一个包的单测长什么样" aria-hidden="true">#</a>15.3 一个包的单测长什么样</h3>
+<p><code>packages/core/tools/tests/tools.spec.ts</code> 的模式：<code>new Context()</code> → <code>await ctx.plugin(SystemPrompt)</code> + <code>ctx.plugin(ToolRuntime)</code> → <code>ctx.tools.register(defineTool({...}))</code> → 断言 <code>ctx.tools.schemas()</code>、<code>ctx.systemPrompt.assemble()</code>。最优先断言的契约：<strong>schemas() 只输出 name/description/parameters，绝不泄漏 execute/finalize/present 到模型</strong>。</p>
+<p><code>packages/shell/tool-bash/tests/integration.spec.ts</code> 是 bridge 测试范式：<strong>mock 模型、其余全真实</strong>——<code>MockAdapter</code>（<code>core/agent-loop/tests/mock-adapter.ts</code>）+ 真实 <code>LocalBashExecutor</code> + 真实 <code>ToolBash</code> + <code>AgentLoop</code>，走完整 <code>tool/call</code>→<code>tool/result</code>。</p>
+<h3 id="154-examples-一览" class="section"><a class="anchor" href="#154-examples-一览" aria-hidden="true">#</a>15.4 examples/ 一览</h3>
+<table><thead><tr><th>leaf</th><th>是什么</th><th>怎么跑</th></tr></thead><tbody><tr><td>headless-agent</td><td>一次性 coding agent，stdout 纯格式化</td><td><code>pnpm dsh --profile headless "task"</code></td></tr><tr><td>acp-agent</td><td>ACP 自动化服务器（JSON-RPC stdio）</td><td><code>pnpm run demo:acp</code>（需 key）</td></tr><tr><td>jsonrpc-agent</td><td>无界面 coding agent，走 Python SDK/JSON-RPC</td><td>经 Python SDK 传入 config</td></tr><tr><td>mcp-memory</td><td>MCP 第三方记忆服务器可选 overlay</td><td>参考其 README</td></tr><tr><td>web-cordis</td><td>自指 agent：检查/挂载/卸载自身 Cordis 插件树</td><td><code>pnpm run demo:cordis</code></td></tr><tr><td>web-schedule</td><td>Web 可选 overlay，Session 本地定时提醒</td><td><code>dsh web --patch examples/web-schedule/cordis.yml</code></td></tr></tbody></table>
+<p>每个示例都有 keyless smoke（boot 真实 cordis.yml + 断言输出）+ with-key e2e（真实模型改外部状态）。</p>
+<h3 id="155-headless-agent-的测试组织学习-snapshot-的最佳样本" class="section"><a class="anchor" href="#155-headless-agent-的测试组织学习-snapshot-的最佳样本" aria-hidden="true">#</a>15.5 headless-agent 的测试组织（学习 snapshot 的最佳样本）</h3>
+<p><code>examples/headless-agent/tests/</code>：</p>
+<ul><li><code>harness.ts</code>：共享 harness，<code>codingHarness()</code> 挂真实 DeepSeek 适配器 + bash + todo_write；<code>waitForIdle()</code> 等 <code>agent/status=idle</code>。</li><li><code>keyless-smoke.e2e.ts</code>：<code>runLoaderSmoke</code> boot 真实 Loader 树，跑一次 bash 往返，断言持久化魔数 <code>28b52ffd</code>、事件流含 <code>tool/call</code>/<code>tool/result</code>。</li><li><code>real-model.e2e.ts</code>：真实模型改写文件后<strong>在 agent 之外</strong>重新读文件断言（"verify the world, not the self-report"）。</li><li><code>headless.snapshot.ts</code>：产品级 CLI 快照主套件——十几个场景（stream-json 归一化、provider retry、compaction 恢复、credential 指导文案含"不得泄漏密钥"负断言、goal、Ralph、subagent settlement、PTY…）。</li></ul>
+<h3 id="156-用测试反推理解" class="section"><a class="anchor" href="#156-用测试反推理解" aria-hidden="true">#</a>15.6 用测试反推理解</h3>
+<p>三个"以测证学"练习：</p>
+<ol><li>读 <code>tools.spec.ts</code>，自己猜 <code>schemas()</code> 的过滤规则，再看实现确认。</li><li>改一行 tool-bash 的 <code>presentCall</code>，跑 <code>pnpm test -- &lt;tool-bash&gt;</code>，看快照如何暴露 UI 变化。</li><li>给 session 的 <code>invariant.ts</code> 提个新关系，跑测试看现有日志是否违反。</li></ol>
+<blockquote>对照文档：<a href="docs/testing.md">docs/testing.md</a>、<a href="examples/AGENTS.md">examples/AGENTS.md</a>、<a href="docs/development.md">docs/development.md</a> 的 Daily commands</blockquote>
+<hr>
+<h2 id="16-动手实验写第一个工具换一个-provider" class="section"><a class="anchor" href="#16-动手实验写第一个工具换一个-provider" aria-hidden="true">#</a>16. 动手实验：写第一个工具、换一个 provider</h2>
+<p>学到这里，你已经具备读懂仓库绝大多数代码的能力。这一章给三个由浅入深的动手练习，全部可以在 <code>examples/</code> 或你自己的 plugin 目录里做，不需要动核心包。</p>
+<h3 id="161-练习-a加一个最简工具" class="section"><a class="anchor" href="#161-练习-a加一个最简工具" aria-hidden="true">#</a>16.1 练习 A：加一个"最简工具"</h3>
+<p>目标：挂一个 <code>echo</code> 工具，让模型能调用它。</p>
+<ol><li>新建一个插件包（或直接用 <code>packages/examples/</code> 下的某个 demo 包作为宿主）。最简插件 = <code>src/index.ts</code> 里一个 <code>apply</code>：</li></ol>
+<div class="codeblock"><pre><code><span class="tok-kw">import</span> { <span class="tok-type">Context</span> } <span class="tok-kw">from</span> <span class="tok-str">'@deepseek-ai/cordis'</span>
+<span class="tok-kw">import</span> { defineTool } <span class="tok-kw">from</span> <span class="tok-str">'@deepseek-ai/dsh-tools'</span>
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> name = <span class="tok-str">'@your-scope/dsh-tool-echo'</span>
+
+<span class="tok-kw">export</span> <span class="tok-kw">function</span> apply(ctx: <span class="tok-type">Context</span>) {
+  ctx.tools.register(defineTool({
+    name: <span class="tok-str">'echo'</span>,
+    description: <span class="tok-str">'Echo the given text back verbatim.'</span>,
+    parameters: { <span class="tok-kw">type</span>: <span class="tok-str">'object'</span>, properties: { text: { <span class="tok-kw">type</span>: <span class="tok-str">'string'</span> } }, required: [<span class="tok-str">'text'</span>] },
+    output: {
+      schema: { <span class="tok-kw">type</span>: <span class="tok-str">'object'</span>, properties: { echoed: { <span class="tok-kw">type</span>: <span class="tok-str">'string'</span> } }, required: [<span class="tok-str">'echoed'</span>] },
+      render: ({ echoed }) =&gt; ({ title: <span class="tok-str">'Echo'</span>, kind: <span class="tok-str">'text'</span>, text: echoed }),
+    },
+    <span class="tok-kw">async</span> execute({ text }) {
+      <span class="tok-kw">return</span> { echoed: text }
+    },
+  }))
+}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<ol><li>在 <code>examples/headless-agent/cordis.yml</code> 里加一行 <code>- id: tool-echo\n  name: '@your-scope/dsh-tool-echo'</code>（先确认插件已在 workspace 里可被解析）。</li><li><code>pnpm dsh --profile headless "叫 echo 工具复述一句 hello"</code>，观察日志里出现 <code>tool/call</code> → <code>tool/result</code>。</li></ol>
+<p>验证点：工具的 <code>execute</code> 走 <code>tools/execute</code> 管线；<code>output.render</code> 决定 UI 呈现；schema 只把 <code>name/description/parameters</code> 暴露给模型。</p>
+<h3 id="162-练习-b给-bash-换一个-provider理解-seam-切换" class="section"><a class="anchor" href="#162-练习-b给-bash-换一个-provider理解-seam-切换" aria-hidden="true">#</a>16.2 练习 B：给 bash 换一个 provider（理解 seam 切换）</h3>
+<ol><li>打开 <code>examples/headless-agent/cordis.yml</code>，找到 <code>- id: bash\n  name: '@deepseek-ai/dsh-bash-local'</code>。</li><li>把它换成 <code>name: '@deepseek-ai/dsh-bash-sandbox'</code>（注意 sandbox 需要 <code>ctx.sandbox</code>/<code>ctx.sandboxPolicy</code> 服务在场，参考 <code>packages/bundle/base/cordis.patch.yml</code> 里的组装）。</li><li>跑同一任务，对比日志里 <code>ShellRunResult.sandbox</code> 字段。</li></ol>
+<p>验证点：Consumer（tool-bash）、提示词、模型接口<strong>一行未改</strong>，只换了 Provider 就改变了执行边界——这就是 seam 的威力。</p>
+<h3 id="163-练习-c在-agentpre-step-里改写模型输入" class="section"><a class="anchor" href="#163-练习-c在-agentpre-step-里改写模型输入" aria-hidden="true">#</a>16.3 练习 C：在 agent/pre-step 里改写模型输入</h3>
+<p>目标：给某个 agent 的所有请求注入一段上下文。</p>
+<ol><li>新建插件，<code>apply</code> 里 <code>ctx.on('agent/pre-step', ...)</code>（waterfall，记得调 <code>next</code>）：</li></ol>
+<div class="codeblock"><pre><code><span class="tok-kw">export</span> <span class="tok-kw">function</span> apply(ctx: <span class="tok-type">Context</span>) {
+  ctx.waterfall(<span class="tok-str">'agent/pre-step'</span>, <span class="tok-kw">async</span> (target, decision, next) =&gt; {
+    <span class="tok-comment">// decision 是 { kind: 'enter', messages, assembly } | { kind: 'reject' }</span>
+    <span class="tok-kw">const</span> result = <span class="tok-kw">await</span> next(target, decision)
+    <span class="tok-comment">// 改写 result.messages 或返回 reject</span>
+    <span class="tok-kw">return</span> result
+  })
+}</code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">ts</span></div>
+<ol><li>观察该 agent 的所有后续请求都带上你的注入，且日志里有对应记录（<strong>模型可见 ⟺ 已记录</strong>：如果你注入的东西需要进模型历史，得同时 append 一个 session 事件，而不能只改内存请求）。</li></ol>
+<p>验证点：waterfall 语义（<code>next()</code> 委派 / 短路拒绝）、<code>agent/*</code> 事件域、模型可见即已记录的不变量。</p>
+<blockquote>对照文档：<a href="docs/cookbook/adding-a-tool.md">docs/cookbook/adding-a-tool.md</a>（工具教程）、<a href="docs/cookbook/adding-a-package.md">docs/cookbook/adding-a-package.md</a>（新包教程）、<a href="docs/cookbook/adding-an-llm-adapter.md">docs/cookbook/adding-an-llm-adapter.md</a></blockquote>
+<hr>
+<h2 id="17-进阶学习路径" class="section"><a class="anchor" href="#17-进阶学习路径" aria-hidden="true">#</a>17. 进阶学习路径</h2>
+<h3 id="171-读完主线之后按兴趣选分支" class="section"><a class="anchor" href="#171-读完主线之后按兴趣选分支" aria-hidden="true">#</a>17.1 读完主线之后，按兴趣选分支</h3>
+<ul><li><strong>想懂"agent 还能怎么编排"</strong>：读 <code>packages/goal/</code>（same-session 目标）、<code>packages/workflow/</code>（worker-thread 工作流）、<code>packages/subagent/</code>（子代理）、<code>docs/subsystems/</code> 对应页，以及 <code>docs/glossary.md</code> 的 Ralph 一组。</li><li><strong>想懂"安全边界"</strong>：读 <code>packages/sandbox/</code>、<code>packages/fs/</code> 的 policy、<code>packages/interaction/</code>（审批/命令/ask-user）、<code>docs/defensive-patterns.md</code>。</li><li><strong>想懂"多设备/远程"</strong>：读 <code>packages/api/</code>（Typert RPC 网关 + API remotes）、<code>docs/api-gateway.md</code>。</li><li><strong>想懂"浏览器端"</strong>：读 <code>packages/client/</code>、<code>apps/web/</code>、<code>docs/cookbook/adding-a-conversation-node.md</code>。</li><li><strong>想懂"自动协议"</strong>：读 <code>packages/acp/</code>（Agent Client Protocol 服务器）、<code>packages/sdk/</code>（JSON-RPC 协议/客户端）。</li><li><strong>想懂"语言工具"</strong>：读 <code>packages/typert/</code>（类型图生成器）、<code>packages/lsp/</code>、<code>packages/terminal/</code>。</li></ul>
+<h3 id="172-学会读-agent-notes设计决策记录" class="section"><a class="anchor" href="#172-学会读-agent-notes设计决策记录" aria-hidden="true">#</a>17.2 学会读 Agent Notes（设计决策记录）</h3>
+<p><code>.agents/notes/implemented/</code> 按 <code>architecture/</code>、<code>process/</code>、<code>feature/</code>、<code>bug-fix/</code>、<code>testing/</code> 分类，记录了"为什么这么设计"——这是代码注释之外的第二层文档。读代码时遇到"为什么不这样"的疑问，先搜这里。注意：<strong>archived 的笔记是冻结历史，不是当前权威</strong>；当前权威永远是代码 + <code>docs/</code>。</p>
+<h3 id="173-理解仓库的工程文化贡献前必读" class="section"><a class="anchor" href="#173-理解仓库的工程文化贡献前必读" aria-hidden="true">#</a>17.3 理解仓库的工程文化（贡献前必读）</h3>
+<ul><li><code>AGENTS.md</code>：仓库的 standing orders。几条对你理解代码至关重要：<ul><li><strong>Registrations are effects</strong>：每个注册返回 disposer，看代码时注意。</li><li><strong>模型可见 ⟺ 已记录</strong>：加新模型可见输入必须加 session 事件。</li><li><strong>Switch on discriminant tags</strong>：闭联合集以 <code>assertNever</code> 结束。</li><li><strong>No hardcoded tunables</strong>：部署相关取值必须是可配置 <code>Config</code> 字段，不是常量。</li></ul></li><li><code>docs/AGENTS.md</code>：文档分层（tutorial/reference、one home per fact）。如果你要给仓库贡献文档，先读它。</li><li><code>.agents/skills/dsh-*</code>：一系列 agent 技能（code review、pre-push checks、prose standard 等），是团队工作流的载体。</li></ul>
+<h3 id="174-推荐的精读顺序10-步路线图" class="section"><a class="anchor" href="#174-推荐的精读顺序10-步路线图" aria-hidden="true">#</a>17.4 推荐的精读顺序（10 步路线图）</h3>
+<ol><li>跑通 <code>pnpm dsh --profile headless "..."</code>（第 2 章）。</li><li>读完 <code>docs/architecture.md</code> 全文 + <code>docs/cordis-primer.md</code>（第 4 章）。</li><li><code>dsh --profile web --dump-config | head -80</code>，对着 <code>packages/bundle/base/cordis.patch.yml</code> 看（第 5 章）。</li><li>精读 <code>examples/headless-agent/cordis.yml</code>，逐个 entry 去 <code>packages/</code> 找对应插件（第 5 章）。</li><li>精读 <code>packages/core/agent-loop/src/agent.ts</code> 的 <code>turn</code>/<code>step</code>/<code>buildRequest</code>（第 6 章）。</li><li>精读 <code>packages/core/session/src/types.ts</code> + <code>index.ts</code> 的 <code>append</code>/<code>deriveMessages</code>（第 7 章）。</li><li>精读 <code>packages/core/tools/src/index.ts</code> 的 <code>register</code>/<code>view</code>/<code>execute</code> 管线（第 8 章）。</li><li>精读 <code>packages/shell/</code> 三件套（第 12 章）。</li><li>读 <code>packages/core/scope/src/index.ts</code> + <code>packages/core/agent/src/dispatch.ts</code>（第 11 章）。</li><li>做第 16 章三个练习，然后按 17.1 选你的分支。</li></ol>
+<h3 id="175-常见误区" class="section"><a class="anchor" href="#175-常见误区" aria-hidden="true">#</a>17.5 常见误区</h3>
+<ul><li><strong>别先读 vendor/</strong>：Cordis 源码是底层，先读产品层，遇到 <code>ctx.waterfall</code>/<code>ctx.effect</code> 的语义再回去看。</li><li><strong>别只看 README</strong>：README 是契约，但"为什么"在 <code>.agents/notes/</code>，行为细节在 <code>src/</code>。</li><li><strong>别跳过 invariant</strong>：每个包的 <code>invariant.ts</code> 是"合法状态"的机器可查定义，读它等于读该包最严格的心智模型。</li><li><strong>别担心 100% coverage</strong>：那是 CI 门禁，不是说你每个文件都得逐行读；理解主路径即可，门禁是你的安全网。</li></ul>
+<hr>
+<h2 id="附录-a核心文件索引" class="section"><a class="anchor" href="#附录-a核心文件索引" aria-hidden="true">#</a>附录 A：核心文件索引</h2>
+<table><thead><tr><th>主题</th><th>文件</th></tr></thead><tbody><tr><td>主循环</td><td><code>packages/core/agent-loop/src/agent.ts</code>（turn/step）、<code>tool-calls.ts</code></td></tr><tr><td>Agent 接口/事件</td><td><code>packages/core/agent/src/runtime-types.ts</code>、<code>dispatch.ts</code>、<code>inbox.ts</code></td></tr><tr><td>会话日志</td><td><code>packages/core/session/src/types.ts</code>（SessionEventMap）、<code>index.ts</code>（append/deriveMessages）、<code>surface.ts</code>、<code>invariant.ts</code></td></tr><tr><td>工具系统</td><td><code>packages/core/tools/src/index.ts</code>（注册表+管线）、<code>schema.ts</code>（defineTool）、<code>presentation.ts</code>（UI 意图）、<code>json-schema.ts</code></td></tr><tr><td>提示词</td><td><code>packages/core/system-prompt/src/index.ts</code>（assemble/render）</td></tr><tr><td>LLM</td><td><code>packages/llm/llm/src/index.ts</code>（LlmRuntime）、<code>assembler.ts</code>（BlockAssembler）、<code>message.ts</code>、<code>types.ts</code></td></tr><tr><td>作用域</td><td><code>packages/core/scope/src/index.ts</code>、<code>store.ts</code></td></tr><tr><td>能力接缝范本</td><td><code>packages/shell/shell/src/index.ts</code>、<code>bash-local/src/index.ts</code>、<code>bash-sandbox/src/index.ts</code>、<code>tool-bash/src/index.ts</code></td></tr><tr><td>boot/组合</td><td><code>apps/cli/src/profile-boot.ts</code>、<code>packages/boot/app-boot/src/index.ts</code>、<code>profile.ts</code></td></tr><tr><td>bundle 配置</td><td><code>packages/bundle/base/cordis.patch.yml</code>、<code>headless/cordis.patch.yml</code>、<code>web-app/cordis.patch.yml</code></td></tr><tr><td>示例配置</td><td><code>examples/headless-agent/cordis.yml</code></td></tr><tr><td>Cordis 本体</td><td><code>vendor/loader/</code>、<code>vendor/include/</code>、<code>vendor/plugin-include/</code></td></tr></tbody></table>
+<h2 id="附录-b命令速查" class="section"><a class="anchor" href="#附录-b命令速查" aria-hidden="true">#</a>附录 B：命令速查</h2>
+<div class="codeblock"><pre><code><span class="tok-kw">pnpm</span> install <span class="tok-comment">                   # 装依赖</span>
+<span class="tok-kw">pnpm</span> run typecheck <span class="tok-comment">             # 类型检查（首次克隆后跑一次）</span>
+<span class="tok-kw">pnpm</span> run build <span class="tok-comment">                 # 构建 lib + web</span>
+<span class="tok-kw">pnpm</span> dsh web <span class="tok-comment">                   # Web UI（:3080）</span>
+<span class="tok-kw">pnpm</span> dsh --profile headless <span class="tok-str">"任务"</span> <span class="tok-comment">    # 一次性任务（需 key）</span>
+<span class="tok-kw">pnpm</span> dsh --profile web --dump-config | head -<span class="tok-num">80</span> <span class="tok-comment">  # 观察配置树</span>
+<span class="tok-kw">pnpm</span> test <span class="tok-comment">                      # unit 测试</span>
+<span class="tok-kw">pnpm</span> test:coverage <span class="tok-comment">             # coverage 门禁（每文件 100%）</span>
+<span class="tok-kw">pnpm</span> test:e2e <span class="tok-comment">                  # 真实 API e2e（无 key 自跳）</span>
+<span class="tok-kw">pnpm</span> test:snapshot <span class="tok-comment">             # keyless 快照回放</span>
+<span class="tok-kw">pnpm</span> test:snapshot:record <span class="tok-comment">      # 录制/更新快照（需 key）</span>
+<span class="tok-kw">pnpm</span> run demo:cordis <span class="tok-comment">           # 自指 demo（改自己运行时）</span>
+<span class="tok-kw">pnpm</span> run demo:acp <span class="tok-comment">              # ACP 自动化服务器</span>
+<span class="tok-kw">pnpm</span> run doc-sync <span class="tok-comment">              # 文档门禁全套</span></code></pre><button class="copy" type="button" title="复制代码">复制</button><span class="code-lang">sh</span></div>
+<h2 id="附录-c术语对照" class="section"><a class="anchor" href="#附录-c术语对照" aria-hidden="true">#</a>附录 C：术语对照</h2>
+<table><thead><tr><th>术语</th><th>含义</th><th>详见</th></tr></thead><tbody><tr><td>seam</td><td>可替换能力 = Service Definition + Provider + Consumer 三角</td><td>docs/glossary.md</td></tr><tr><td>scope</td><td>per-agent 注册单位；scope key 不透明，live agent 是它自己 scope 的 key</td><td>docs/glossary.md</td></tr><tr><td>turn / step / round</td><td>输入排空 / 一次模型往返+工具 / 外层策略迭代</td><td>docs/glossary.md</td></tr><tr><td>waterfall</td><td>around-middleware 分发，<code>next()</code> 委派、不调即短路</td><td>docs/cordis-primer.md</td></tr><tr><td>bundle / profile</td><td>可叠加配置+代码包 / 命名的组合方案</td><td>docs/architecture.md</td></tr><tr><td>shadowing</td><td>scoped 注册替换同名 global，仅对该 scope 生效</td><td>docs/glossary.md</td></tr><tr><td>restriction</td><td>过滤全局工具集为一个 scope（交集）</td><td>docs/glossary.md</td></tr><tr><td>lineage</td><td>父子事实数据，不影响可见性</td><td>docs/glossary.md</td></tr><tr><td>Model-visible ⟺ logged</td><td>模型看到的一切必须能从会话日志重建</td><td>docs/architecture.md</td></tr></tbody></table>
+<hr>
+<p><em>本教程基于 <code>0.1.0-rc.5</code> 源码撰写。行号随代码演进会漂移，请以实际源码为准；权威契约请查 <code>docs/</code> 对应页面。</em></p>
+<footer>本教程基于 <code>0.1.0-rc.5</code> 源码撰写，生成于 2026-08-18。权威契约请查 <code>docs/</code> 对应页面。</footer>
+</article>
+</main>
+<script>
+(function () {
+  var root = document.documentElement;
+  var KEY = "dsh-tutorial-theme";
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  if (saved === "dark" || (saved === null && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+    root.setAttribute("data-theme", "dark");
+  } else {
+    root.setAttribute("data-theme", "light");
+  }
+
+  // 主题切换
+  var themeBtn = document.getElementById("theme-btn");
+  var themeIcon = themeBtn.querySelector(".icon");
+  function syncIcon() {
+    themeIcon.textContent = root.getAttribute("data-theme") === "dark" ? "\u2600" : "\u263D";
+  }
+  syncIcon();
+  themeBtn.addEventListener("click", function () {
+    var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+    syncIcon();
+  });
+
+  // 阅读进度条
+  var progress = document.getElementById("progress");
+  function onScroll() {
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    var pct = max > 0 ? (window.scrollY / max) * 100 : 0;
+    progress.style.width = pct + "%";
+    highlightToc();
+  }
+
+  // 目录高亮
+  var tocLinks = Array.prototype.slice.call(document.querySelectorAll("#toc a"));
+  var sections = Array.prototype.slice.call(document.querySelectorAll("h2.section, h3.section"));
+  function highlightToc() {
+    var pos = window.scrollY + 90;
+    var current = null;
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i].offsetTop <= pos) current = sections[i].id;
+      else break;
+    }
+    tocLinks.forEach(function (a) {
+      var act = a.getAttribute("href") === "#" + current;
+      a.parentElement.classList.toggle("active", act);
+    });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  highlightToc();
+
+  // 移动端菜单
+  var menuBtn = document.getElementById("menu-btn");
+  var sidebar = document.getElementById("sidebar");
+  var overlay = document.getElementById("overlay");
+  function closeMenu() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+  menuBtn.addEventListener("click", function () {
+    sidebar.classList.toggle("open"); overlay.classList.toggle("show");
+  });
+  overlay.addEventListener("click", closeMenu);
+  document.querySelectorAll("#toc a").forEach(function (a) {
+    a.addEventListener("click", closeMenu);
+  });
+
+  // 复制代码
+  document.querySelectorAll(".codeblock").forEach(function (block) {
+    var btn = block.querySelector(".copy");
+    var pre = block.querySelector("pre");
+    btn.addEventListener("click", function () {
+      var text = pre.innerText;
+      function done() {
+        btn.textContent = "已复制";
+        setTimeout(function () { btn.textContent = "复制"; }, 1500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta); done();
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
